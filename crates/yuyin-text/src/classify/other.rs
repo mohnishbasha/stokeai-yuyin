@@ -15,6 +15,7 @@
 
 use std::cmp::Ordering;
 
+use super::money::{detect_prefixed, Money};
 use super::number::{parse_number, NumberValue};
 use super::{ClassifyCtx, Detection, Semiotic};
 use crate::SpanKind;
@@ -638,6 +639,47 @@ fn range_end(ctx: &ClassifyCtx<'_>, next: usize) -> Option<(NumberValue, Semioti
     Some((value.clone(), Semiotic::Cardinal(value), next + 1))
 }
 
+/// A bare amount of a prefixed money detection: no scale word and not negative.
+fn plain_money(value: &Semiotic) -> Option<&Money> {
+    match value {
+        Semiotic::Money(m)
+            if m.scale.is_none()
+                && !matches!(
+                    m.amount,
+                    NumberValue::Integer { negative: true, .. }
+                        | NumberValue::Decimal { negative: true, .. }
+                ) =>
+        {
+            Some(m)
+        }
+        _ => None,
+    }
+}
+
+/// A money range such as `$5-$10` (NM-RNG-03): both ends carry the same currency marker, the
+/// hyphen or en dash is tight, and the start is below the end. The currency belongs to the end,
+/// so it reads "five to ten dollars".
+fn detect_money_range(ctx: &ClassifyCtx<'_>, at: usize) -> Option<Detection> {
+    let first = detect_prefixed(ctx, at, false)?;
+    let start = plain_money(&first.value)?;
+    if !is_dash(ctx.token_text(first.end)) {
+        return None;
+    }
+    let second = detect_prefixed(ctx, first.end + 1, false)?;
+    let end = plain_money(&second.value)?;
+    if start.currency != end.currency || compare(&start.amount, &end.amount) != Some(Ordering::Less)
+    {
+        return None;
+    }
+    Some(Detection {
+        end: second.end,
+        value: Semiotic::Range(Range {
+            start: Box::new(Semiotic::Cardinal(start.amount.clone())),
+            end: Box::new(second.value.clone()),
+        }),
+    })
+}
+
 /// Detects a range starting at token `at`.
 ///
 /// # Examples
@@ -652,7 +694,7 @@ fn range_end(ctx: &ClassifyCtx<'_>, next: usize) -> Option<(NumberValue, Semioti
 #[must_use]
 pub fn detect_range(ctx: &ClassifyCtx<'_>, at: usize) -> Option<Detection> {
     if ctx.kind(at)? != SpanKind::Number {
-        return None;
+        return detect_money_range(ctx, at);
     }
     // Inside a chain such as `1-2-3` or `05/12/2026` a range would start mid-chain.
     if at >= 2
