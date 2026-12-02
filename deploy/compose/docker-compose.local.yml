@@ -9,6 +9,8 @@ services:
     image: ${REGISTRY:-ghcr.io/mohnishbasha}/yuyin-gateway:${VERSION:?run through make, or set VERSION}
     pull_policy: never
     environment:
+      # The gateway refuses the fake engine outside dev (ARCHITECTURE section 18).
+      YUYIN_ENV: dev
       YUYIN_ENGINE: ${ENGINE:-fake}
     ports:
       - "127.0.0.1:${YUYIN_PORT:-8080}:8080"
