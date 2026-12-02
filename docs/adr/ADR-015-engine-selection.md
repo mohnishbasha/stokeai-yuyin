@@ -162,4 +162,4 @@ Every voice rendered by the harness is listed here with its evidence file (check
 
 ## Status
 
-Proposed, blocked on owner decision [#184](https://github.com/mohnishbasha/stokeai-yuyin/issues/184). This ADR moves to Accepted when the owner picks an option. The x86 run is done for the current candidates, and the chosen engine is measured again on x86 if it differs from them or is changed (for example a first-party Hindi G2P). The human listening pass is still owed.
+Proposed, blocked on owner decision [#184](https://github.com/mohnishbasha/stokeai-yuyin/issues/184). This ADR moves to Accepted when the owner picks an option and the chosen engine is measured on x86. The x86 run above covers the current candidates, so an engine that differs from them or is changed (for example with a first-party Hindi G2P) is measured again. The human listening pass is still owed.
