@@ -864,8 +864,8 @@ Priority convention: p0 means the task is directly required by the sprint gate; 
 - **Spec references:** TEST_PLAN 6.2 and 6.3; PRD FR-008; ARCHITECTURE 5.1
 - **Description:** Carried over at the Sprint 1 end. Automate NM-RNG-03, NM-LNG-01, NM-LNG-02, NM-LNG-03, LT-12, and LT-13, which stayed Deferred in Sprint 1. Mixed-class rows go in `golden/mixed.tsv`.
 - **Acceptance criteria:**
-  - [ ] Each scenario is automated and marked ✅ in TEST_PLAN, or re-scoped with a written reason
-  - [ ] `MIN_ROWS` raised to the new row count
+  - [x] Each scenario is automated and marked ✅ in TEST_PLAN, or re-scoped with a written reason (NM-LNG-03 re-scoped, blocked on #184)
+  - [x] `MIN_ROWS` raised to the new row count
 - **Test scenarios to add:** the six listed above (already in TEST_PLAN)
 
 ### Sprint 3 gate
