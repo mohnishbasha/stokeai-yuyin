@@ -645,10 +645,10 @@ Priority convention: p0 means the task is directly required by the sprint gate; 
 - **Spec references:** PRD NFR-004; ARCHITECTURE "Streaming pipeline"
 - **Description:** Per request: normalise and segment, enqueue segments to the worker pool, receive PCM over a bounded channel, encode, and write. Workers are dedicated OS threads pinned to the configured core count. Cancellation propagates when the client disconnects. A panicking worker is caught, the stream ends with an error event, and the worker is replaced.
 - **Acceptance criteria:**
-  - [ ] With `FakeEngine`, 200 concurrent streams complete with no cross-talk (each stream's audio matches its expected deterministic signal)
-  - [ ] Client disconnect cancels synthesis
-  - [ ] A panicking worker ends its stream with an error event and is replaced
-  - [ ] Workers are dedicated OS threads pinned to the configured core count
+  - [x] With `FakeEngine`, 200 concurrent streams complete with no cross-talk (each stream's audio matches its expected deterministic signal)
+  - [x] Client disconnect cancels synthesis
+  - [x] A panicking worker ends its stream with an error event and is replaced
+  - [x] Workers are dedicated OS threads pinned to the configured core count
 - **Test scenarios to add:** integration_gateway_pipeline_200concurrent_nocrosstalk, integration_gateway_pipeline_clientdisconnect_cancelssynthesis, integration_gateway_pipeline_workerpanic_errorEventAndReplacement
 
 ### S3-T04: Opus encoder and Ogg muxer

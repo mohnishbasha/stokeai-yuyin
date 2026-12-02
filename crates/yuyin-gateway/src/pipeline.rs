@@ -20,9 +20,9 @@
 //!   job is skipped without calling the engine, and no further segment is queued.
 //! - A panicking worker ends the stream with [`StreamError::WorkerPanicked`]; the
 //!   pool replaces the worker.
-//! - The pipeline yields PCM f32 at [`Pipeline::sample_rate`]. The caller encodes
-//!   each `Audio` event with a `yuyin-audio` streaming encoder (S3-T04, S3-T05)
-//!   and writes the bytes.
+//! - The pipeline yields PCM f32 at [`Pipeline::sample_rate`]. [`SpeechStream::encoded`]
+//!   wraps a stream with any `yuyin-audio` [`StreamEncoder`] (PCM, WAV, Ogg Opus) and
+//!   yields container bytes ready to write ([`EncodedStream`]).
 //!
 //! Request text is never logged. It lives only in the queued segments.
 
@@ -32,6 +32,7 @@ use std::ops::Range;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use tokio::sync::mpsc;
+use yuyin_audio::encoder::StreamEncoder;
 use yuyin_engine::pool::{Job, JobOutcome, PoolError, PoolHandle};
 use yuyin_engine::traits::{
     CancellationToken, EngineError, SegmentInput, SegmentLang, SegmentStats, SinkClosed,
@@ -99,6 +100,8 @@ pub enum StreamError {
     QueueFull,
     /// The pool shut down before the stream finished.
     PoolShutdown,
+    /// The audio encoder failed (the message never contains request text).
+    Encoder(String),
 }
 
 impl fmt::Display for StreamError {
@@ -109,6 +112,7 @@ impl fmt::Display for StreamError {
             Self::Cancelled => f.write_str("stream cancelled"),
             Self::QueueFull => f.write_str("worker pool queue is full"),
             Self::PoolShutdown => f.write_str("worker pool is shutting down"),
+            Self::Encoder(message) => write!(f, "audio encoder failed: {message}"),
         }
     }
 }
@@ -527,6 +531,116 @@ impl SpeechStream {
     pub fn cancel(self) {
         drop(self);
     }
+
+    /// Encodes this stream's PCM with `encoder`. Dropping the result cancels synthesis.
+    #[must_use]
+    pub fn encoded(self, encoder: Box<dyn StreamEncoder>) -> EncodedStream {
+        EncodedStream {
+            stream: Some(self),
+            encoder,
+        }
+    }
+}
+
+/// One event of an [`EncodedStream`], in order.
+#[derive(Debug, Clone, PartialEq)]
+pub enum EncodedEvent {
+    /// Container bytes ready to write to the client (never empty).
+    Bytes(Vec<u8>),
+    /// Segment `segment` was fully synthesised. The encoder may still hold a partial
+    /// frame of its audio; it is flushed by `End`.
+    SegmentDone {
+        /// Segment index within the stream, from 0.
+        segment: usize,
+        /// Code point range of the segment in the text of the push that produced it.
+        char_span: Range<usize>,
+        /// Code points delivered by this segment, for metering.
+        chars: usize,
+        /// What the engine produced.
+        stats: SegmentStats,
+    },
+    /// Every segment was delivered. Carries the encoder's trailing bytes (possibly
+    /// empty). Last event.
+    End(Vec<u8>),
+    /// The stream failed. Bytes already yielded stay valid. Last event.
+    Error(StreamError),
+}
+
+/// A [`SpeechStream`] whose PCM is passed through a [`StreamEncoder`].
+///
+/// Encoding runs on the caller's task, one chunk at a time. An encoder failure
+/// cancels synthesis and ends the stream with [`StreamError::Encoder`].
+pub struct EncodedStream {
+    stream: Option<SpeechStream>,
+    encoder: Box<dyn StreamEncoder>,
+}
+
+impl fmt::Debug for EncodedStream {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("EncodedStream")
+            .field("content_type", &self.encoder.content_type())
+            .field("finished", &self.stream.is_none())
+            .finish_non_exhaustive()
+    }
+}
+
+impl EncodedStream {
+    /// The HTTP `Content-Type` of the encoded bytes.
+    #[must_use]
+    pub fn content_type(&self) -> &'static str {
+        self.encoder.content_type()
+    }
+
+    /// The next event. After `End` or `Error`, returns `None`. Cancel safe.
+    pub async fn next(&mut self) -> Option<EncodedEvent> {
+        loop {
+            let event = self.stream.as_mut()?.next().await?;
+            match event {
+                StreamEvent::Audio { samples, .. } => match self.encoder.push_f32(&samples) {
+                    Ok(bytes) if bytes.is_empty() => {}
+                    Ok(bytes) => return Some(EncodedEvent::Bytes(bytes)),
+                    Err(e) => return Some(self.fail(e.to_string())),
+                },
+                StreamEvent::SegmentDone {
+                    segment,
+                    char_span,
+                    chars,
+                    stats,
+                } => {
+                    return Some(EncodedEvent::SegmentDone {
+                        segment,
+                        char_span,
+                        chars,
+                        stats,
+                    });
+                }
+                StreamEvent::End => {
+                    self.stream = None;
+                    return Some(match self.encoder.finish() {
+                        Ok(bytes) => EncodedEvent::End(bytes),
+                        Err(e) => EncodedEvent::Error(StreamError::Encoder(e.to_string())),
+                    });
+                }
+                StreamEvent::Error(e) => {
+                    self.stream = None;
+                    return Some(EncodedEvent::Error(e));
+                }
+            }
+        }
+    }
+
+    /// Ends the stream after an encoder failure: dropping the inner stream cancels
+    /// synthesis.
+    fn fail(&mut self, message: String) -> EncodedEvent {
+        self.stream = None;
+        EncodedEvent::Error(StreamError::Encoder(message))
+    }
+
+    /// The inner stream's cancellation token, or `None` once the stream has ended.
+    #[must_use]
+    pub fn cancellation_token(&self) -> Option<CancellationToken> {
+        self.stream.as_ref().map(SpeechStream::cancellation_token)
+    }
 }
 
 impl Drop for SpeechStream {
@@ -567,6 +681,10 @@ mod tests {
             "synthesis cancelled"
         );
         assert_eq!(StreamError::Cancelled.to_string(), "stream cancelled");
+        assert_eq!(
+            StreamError::Encoder("x".to_owned()).to_string(),
+            "audio encoder failed: x"
+        );
         assert_eq!(
             StreamError::QueueFull.to_string(),
             "worker pool queue is full"

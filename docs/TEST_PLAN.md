@@ -493,6 +493,8 @@ Corpus growth plan (NFR-011): each Sprint 1 class task adds its rows (S1-T03 to 
 | EN-44 | unit_engine_pool_cancelledjob_skippedbeforesynthesis | Unit | Given a job whose token is cancelled while it waits in the queue, when a worker takes it, then the engine is never called and the job reports `Cancelled` | FR-001, ARCH engine | S3 | ✅ Automated |
 | EN-45 | unit_engine_pool_panic_workerreplaced_countrestored | Unit | Given an engine that panics on one segment, when that job runs, then the job reports `Panicked`, `panics_total` and `restarts_total` are 1, `live_workers` returns to N, and the next job completes on the replacement worker | ARCH engine, ARCH failure modes | S3 | ✅ Automated |
 | EN-46 | integration_gateway_pipeline_incrementalpush_endsafterfinish | Integration | Given a stream opened for incremental input (the WebSocket shape), when text is pushed in two parts with a pause between them and then `finish` is called, then all segments of both pushes arrive in order and `End` follows only after `finish` | ARCH 4.2, ARCH pipeline | S3 | ✅ Automated |
+| EN-47 | integration_gateway_pipeline_encoded_pcmandwav_matchexpectedbytes | Integration | Given a pipeline stream wrapped with `PcmEncoder` and `WavEncoder`, when drained, then the bytes equal the s16le of the expected `FakeEngine` signal (WAV after its 44 byte header) | FR-014, ARCH pipeline | S3 | ✅ Automated |
+| EN-48 | integration_gateway_pipeline_encoderfailure_cancelssynthesis | Integration | Given an encoder that fails on the third chunk, when the stream is drained, then it ends with an encoder error event, earlier bytes were delivered, and synthesis is cancelled and the worker released | ARCH pipeline | S3 | ✅ Automated |
 
 ### 6.6 Audio encoders
 

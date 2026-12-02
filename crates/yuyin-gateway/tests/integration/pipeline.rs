@@ -1,13 +1,24 @@
-//! Integration tests for the per-stream pipeline (S3-T03, docs/TEST_PLAN.md EN-11 to EN-14,
+//! Integration tests for the per-stream pipeline (S3-T03, `docs/TEST_PLAN.md` EN-11 to EN-14,
 //! EN-41, EN-46). Every test runs on `FakeEngine`, wrapped by `Probe` to observe calls.
 
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+// `assert!(a == b)` on PCM vectors: a failure must not print megabytes of samples.
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::manual_assert,
+    clippy::manual_assert_eq,
+    clippy::assert_is_empty
+)]
 
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use yuyin_audio::encoder::{EncodeError, StreamEncoder};
+use yuyin_audio::pcm::{write_s16le, PcmEncoder};
+use yuyin_audio::wav::WavEncoder;
 use yuyin_engine::fake::{FakeConfig, FakeEngine};
 use yuyin_engine::pool::{PoolConfig, WorkerPool, WORKER_THREAD_PREFIX};
 use yuyin_engine::traits::{
@@ -15,7 +26,7 @@ use yuyin_engine::traits::{
     SynthOptions, SynthesisEngine, VoiceId, VoiceInfo,
 };
 use yuyin_gateway::pipeline::{
-    Pipeline, PipelineConfig, PipelineError, SpeechStream, StreamError, StreamEvent,
+    EncodedEvent, Pipeline, PipelineConfig, PipelineError, SpeechStream, StreamError, StreamEvent,
 };
 use yuyin_text::{normalise, LanguageHint, NormaliseOptions};
 
@@ -477,4 +488,114 @@ async fn integration_gateway_pipeline_poolshutdown_streaminterrupted() {
         PipelineError::PoolShutdown
     );
     assert_eq!(handle.live_workers(), 0);
+}
+
+/// Encoder that accepts `ok` pushes and then fails.
+struct FailingEncoder {
+    ok: usize,
+}
+
+impl StreamEncoder for FailingEncoder {
+    fn content_type(&self) -> &'static str {
+        "audio/x-test"
+    }
+    fn push_i16(&mut self, samples: &[i16]) -> Result<Vec<u8>, EncodeError> {
+        if self.ok == 0 {
+            return Err(EncodeError::Codec("boom".to_owned()));
+        }
+        self.ok -= 1;
+        let mut out = Vec::new();
+        write_s16le(samples, &mut out);
+        Ok(out)
+    }
+    fn finish(&mut self) -> Result<Vec<u8>, EncodeError> {
+        Ok(Vec::new())
+    }
+}
+
+async fn drain_encoded(
+    mut stream: yuyin_gateway::pipeline::EncodedStream,
+) -> (Vec<u8>, Option<EncodedEvent>) {
+    let mut bytes = Vec::new();
+    let mut last = None;
+    while let Some(event) = tokio::time::timeout(WAIT, stream.next()).await.unwrap() {
+        match event {
+            EncodedEvent::Bytes(b) => {
+                assert!(!b.is_empty());
+                bytes.extend_from_slice(&b);
+            }
+            EncodedEvent::SegmentDone { .. } => {}
+            EncodedEvent::End(tail) => {
+                bytes.extend_from_slice(&tail);
+                last = Some(EncodedEvent::End(Vec::new()));
+            }
+            e @ EncodedEvent::Error(_) => last = Some(e),
+        }
+    }
+    (bytes, last)
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn integration_gateway_pipeline_encoded_pcmandwav_matchexpectedbytes() {
+    let config = FakeConfig {
+        samples_per_char: 40,
+        ..FakeConfig::default()
+    };
+    let pool = WorkerPool::start(Probe::new(config), PoolConfig::new(2)).unwrap();
+    let pipeline = Pipeline::new(pool.handle().clone(), PipelineConfig::default());
+    let text = "Hello there. नमस्ते दुनिया।";
+    let (pcm, _) = expected_pcm(&FakeEngine::new(config), text, 1.0);
+    let mut want = Vec::new();
+    write_s16le(
+        &pcm.iter()
+            .copied()
+            .map(yuyin_audio::pcm::f32_to_i16)
+            .collect::<Vec<_>>(),
+        &mut want,
+    );
+
+    let stream = pipeline.speak(text, &opts(), voice(), 1.0).unwrap();
+    let encoded = stream.encoded(Box::new(PcmEncoder::new()));
+    assert_eq!(encoded.content_type(), "audio/pcm;rate=24000");
+    let (bytes, last) = drain_encoded(encoded).await;
+    assert!(matches!(last, Some(EncodedEvent::End(_))));
+    assert!(bytes == want, "PCM bytes differ from the expected signal");
+
+    let stream = pipeline.speak(text, &opts(), voice(), 1.0).unwrap();
+    let (bytes, last) = drain_encoded(stream.encoded(Box::new(WavEncoder::new()))).await;
+    assert!(matches!(last, Some(EncodedEvent::End(_))));
+    assert_eq!(&bytes[..4], b"RIFF");
+    assert!(bytes[44..] == want[..], "WAV body differs from the PCM");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn integration_gateway_pipeline_encoderfailure_cancelssynthesis() {
+    let probe = Probe::new(FakeConfig {
+        chunk_samples: 120,
+        chunk_delay: Duration::from_millis(20),
+        samples_per_char: 1_200,
+    });
+    let pool = WorkerPool::start(probe.clone(), PoolConfig::new(1)).unwrap();
+    let handle = pool.handle().clone();
+    let pipeline = Pipeline::new(handle.clone(), PipelineConfig::default());
+    let text = "This sentence is the first one. ".repeat(20);
+    let stream = pipeline.speak(&text, &opts(), voice(), 1.0).unwrap();
+    let (bytes, last) = drain_encoded(stream.encoded(Box::new(FailingEncoder { ok: 2 }))).await;
+    assert_eq!(
+        bytes.len(),
+        2 * 120 * 2,
+        "two chunks were encoded before the failure"
+    );
+    assert_eq!(
+        last,
+        Some(EncodedEvent::Error(StreamError::Encoder(
+            "encoder failure: boom".to_owned()
+        )))
+    );
+    tokio::task::spawn_blocking(move || {
+        wait_until("worker released", || handle.busy_workers() == 0);
+        assert_eq!(probe.calls.load(Ordering::SeqCst), 1);
+    })
+    .await
+    .unwrap();
 }
