@@ -798,9 +798,9 @@ Priority convention: p0 means the task is directly required by the sprint gate; 
 - **Spec references:** ARCHITECTURE "Authentication"
 - **Description:** `YUYIN_DEV_API_KEY` is accepted only when `YUYIN_ENV=dev`. It is removed from the auth path by a compile-time feature in release builds.
 - **Acceptance criteria:**
-  - [ ] A release build rejects the dev key
-  - [ ] A test proves the release-build rejection
-  - [ ] The key is accepted only when `YUYIN_ENV=dev`
+  - [x] A release build rejects the dev key
+  - [x] A test proves the release-build rejection
+  - [x] The key is accepted only when `YUYIN_ENV=dev`
 - **Test scenarios to add:** security_gateway_devkey_releasebuild_rejected, unit_gateway_devkey_envdev_accepted, unit_gateway_devkey_envnotdev_rejected
 
 ### S3-T15: Listening sheet generator
