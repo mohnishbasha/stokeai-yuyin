@@ -11,6 +11,9 @@ const DEFAULT_DATABASE_URL = "postgres://yuyin:yuyin-ci-only@localhost:5432/yuyi
 const E2E_SESSION_SECRET = "e2e-only-session-secret-0123456789abcdef";
 const WEB_SERVER_TIMEOUT_MS = 120_000;
 const PERF_SPEC = /pulseline-fps\.spec\.ts$/;
+// Browser-engine audio decode (S3-T04, S3-T05; AU-17, AU-27). Runs once per engine in the
+// audio-* projects below, so the visual project does not repeat it.
+const AUDIO_SPEC = /audio-decode\.spec\.ts$/;
 const IN_CI = process.env.CI !== undefined && process.env.CI !== "";
 
 export default defineConfig({
@@ -34,7 +37,30 @@ export default defineConfig({
     trace: "retain-on-failure",
   },
   projects: [
-    { name: "chromium", testIgnore: PERF_SPEC, use: { ...devices["Desktop Chrome"] } },
+    {
+      name: "chromium",
+      testIgnore: [PERF_SPEC, AUDIO_SPEC],
+      use: { ...devices["Desktop Chrome"] },
+    },
+    // Real engines decoding yuyin-audio output. Playwright WebKit is not Safari, and these are
+    // Playwright builds of Chromium and Firefox, not the vendor browsers.
+    {
+      name: "audio-chromium",
+      testMatch: AUDIO_SPEC,
+      use: {
+        ...devices["Desktop Chrome"],
+        launchOptions: { args: ["--autoplay-policy=no-user-gesture-required"] },
+      },
+    },
+    {
+      name: "audio-firefox",
+      testMatch: AUDIO_SPEC,
+      use: {
+        ...devices["Desktop Firefox"],
+        launchOptions: { firefoxUserPrefs: { "media.autoplay.default": 0 } },
+      },
+    },
+    { name: "audio-webkit", testMatch: AUDIO_SPEC, use: { ...devices["Desktop Safari"] } },
     // Frame-rate measurement (CN-80) runs alone, after the other specs finish: sharing the CPU
     // with parallel workers would measure the runner load, not the pulse line.
     {

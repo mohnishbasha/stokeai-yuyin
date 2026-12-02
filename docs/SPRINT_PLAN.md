@@ -659,7 +659,7 @@ Priority convention: p0 means the task is directly required by the sprint gate; 
 - **Spec references:** PRD FR-014; ARCHITECTURE "Audio encoding"
 - **Description:** Opus at 24 kHz mono, 20 ms frames, default 32 kbps, with Ogg pages flushed at least every 100 ms so players can start early. For WebSocket, send Ogg pages as binary frames (document this, and offer `format: "opus_raw"` as a non-default option only if the spec decides so).
 - **Acceptance criteria:**
-  - [ ] Output plays in Chrome, Firefox, Safari, ffplay, and VLC (not proven: manual step in TEST_PLAN AU-25; ffprobe and libopus decode pass)
+  - [ ] Output plays in Chrome, Firefox, Safari, ffplay, and VLC (not proven for the vendor browsers, ffplay and VLC: manual step in TEST_PLAN AU-25. Proven in Playwright Chromium, Firefox and WebKit by AU-27, plus ffprobe and libopus decode)
   - [x] An integration test decodes the stream with a reference decoder and checks duration within 2%
   - [x] Ogg pages are flushed at least every 100 ms
   - [x] WebSocket binary frame behaviour is documented
@@ -674,7 +674,7 @@ Priority convention: p0 means the task is directly required by the sprint gate; 
 - **Description:** PCM is s16le. WAV over a stream uses a header with the data length set to the maximum value, and documents that behaviour.
 - **Acceptance criteria:**
   - [x] Output decodes in ffmpeg
-  - [ ] Output decodes in the browser Web Audio API
+  - [x] Output decodes in the browser Web Audio API (AU-17: Playwright Chromium, Firefox and WebKit; Playwright WebKit is not Safari)
   - [x] Streamed WAV header behaviour is documented
 - **Test scenarios to add:** integration_audio_wav_ffmpegdecode_succeeds, e2e_audio_pcm_webaudio_decodesandplays, unit_audio_wav_streamheader_maxdatalength
 

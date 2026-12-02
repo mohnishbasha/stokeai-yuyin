@@ -11,6 +11,7 @@
     "start": "next start",
     "test": "vitest run",
     "e2e": "playwright test",
+    "audio:fixtures": "cargo run -q -p yuyin-audio --example browser_fixtures -- tests/e2e/.audio-fixtures",
     "e2e:docker": "bash scripts/e2e-docker.sh",
     "e2e:update": "bash scripts/e2e-docker.sh --update-snapshots",
     "type-check": "tsc -p tsconfig.json --noEmit",
