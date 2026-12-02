@@ -58,7 +58,7 @@ yuyin-tts/                           (repository root: stokeai-yuyin, see ADR-01
 │   ├── yuyin-audio/   src/{lib.rs,opus.rs,ogg.rs,wav.rs,pcm.rs,stretch.rs}
 │   ├── yuyin-meter/   src/{lib.rs,count.rs,price.rs,reserve.rs,batcher.rs,lua/}
 │   ├── yuyin-licence/ src/{lib.rs,verify.rs,report.rs}
-│   ├── yuyin-gateway/ src/{main.rs,config.rs,auth.rs,admission.rs,drain.rs,rest.rs,ratelimit.rs,ws.rs,voices.rs,usage.rs,metrics.rs,errors.rs}
+│   ├── yuyin-gateway/ src/{lib.rs,main.rs,config.rs,auth.rs,pipeline.rs,admission.rs,drain.rs,rest.rs,ratelimit.rs,ws.rs,voices.rs,usage.rs,metrics.rs,errors.rs}
 │   │                  tests/{integration/,regression/,smoke/}
 │   └── yuyin-count-wasm/
 ├── migrations/

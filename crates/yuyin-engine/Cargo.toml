@@ -9,9 +9,12 @@ repository.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+# Best-effort worker core pinning (MIT OR Apache-2.0). A no-op where the OS has no affinity API.
+core_affinity = "0.8.3"
 serde = { version = "1.0.229", features = ["derive"] }
 thiserror.workspace = true
 toml = "1.2.3"
+tracing.workspace = true
 
 # Same as [workspace.lints] except unsafe_code, which is deny here so FFI
 # bindings can use `#[allow(unsafe_code)]` with a `// SAFETY:` comment.
