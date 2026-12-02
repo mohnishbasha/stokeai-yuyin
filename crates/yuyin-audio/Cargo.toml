@@ -11,6 +11,9 @@ rust-version.workspace = true
 [dependencies]
 thiserror = { workspace = true }
 
+[dev-dependencies]
+hound = "3.5"
+
 # Same as [workspace.lints] except unsafe_code, which is deny here so FFI
 # bindings can use `#[allow(unsafe_code)]` with a `// SAFETY:` comment.
 [lints.rust]
