@@ -47,6 +47,18 @@ while IFS= read -r line || [[ -n "$line" ]]; do
 done <"$LIST"
 
 cp "$ROOT/MODELS.md" "$OUT/MODELS.md"
+# Anything else in $OUT would enter the image with no checksum or licence check. Fail, never delete.
+stray=""
+while IFS= read -r f; do
+  rel="${f#"$OUT"/}"
+  [[ "$rel" == MANIFEST.sha256 || "$rel" == MODELS.md ]] && continue
+  awk -v r="$rel" '{ sub(/^[0-9a-f]+  /, ""); if ($0 == r) found = 1 } END { exit !found }' "$manifest" \
+    || stray+="  $rel"$'\n'
+done < <(find "$OUT" -type f | sort)
+if [[ -n "$stray" ]]; then
+  printf 'fetch-models: files in %s are not listed in %s (remove them or list them with a checksum):\n%s' "$OUT" "$LIST" "$stray" >&2
+  exit 1
+fi
 # Fixed mtimes keep the layer digest independent of when the files were fetched.
 find "$OUT" -exec touch -t 197001010000 {} +
 echo "fetch-models: $count model file(s) verified in $OUT"

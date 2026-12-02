@@ -26,4 +26,14 @@ if YUYIN_MODELS_LIST="$work/bad.list" bash "$ROOT/scripts/fetch-models.sh" >/dev
 fi
 grep -q "checksum mismatch for voice/b.bin" "$work/err" && [[ ! -e "$work/out/voice/b.bin" ]] \
   || { echo "FAIL: mismatch not reported or file kept"; exit 1; }
+
+# A file that is not in the list must fail the run and be left in place.
+rm -rf "$work/out"
+YUYIN_MODELS_LIST="$work/good.list" bash "$ROOT/scripts/fetch-models.sh" >/dev/null
+printf 'stray' >"$work/out/stray.bin"
+if YUYIN_MODELS_LIST="$work/good.list" bash "$ROOT/scripts/fetch-models.sh" >/dev/null 2>"$work/err"; then
+  echo "FAIL: unlisted file exited 0"; exit 1
+fi
+grep -q "stray.bin" "$work/err" && [[ -f "$work/out/stray.bin" ]] \
+  || { echo "FAIL: unlisted file not reported or deleted"; exit 1; }
 echo "ok: unit_scripts_fetchmodels_checksum_mismatch_fails"
