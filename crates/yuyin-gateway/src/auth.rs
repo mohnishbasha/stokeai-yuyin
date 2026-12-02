@@ -13,16 +13,15 @@ use std::sync::Arc;
 
 use axum::{
     extract::{Request, State},
-    http::{header, HeaderMap, StatusCode},
+    http::{header, HeaderMap},
     middleware::Next,
     response::{IntoResponse, Response},
 };
 
-/// Machine-readable error code for every authentication failure (ARCHITECTURE error table).
-/// One code for missing, malformed, unknown and revoked keys so responses never reveal why.
-pub const ERROR_CODE_INVALID_API_KEY: &str = "invalid_api_key";
+use crate::errors::{ApiError, ErrorCode};
 
-/// Message returned with [`ERROR_CODE_INVALID_API_KEY`]. Deliberately generic (PRD FR-035 AC-3).
+/// Message returned with `invalid_api_key` (one code for missing, malformed, unknown and revoked
+/// keys, so responses never reveal why). Deliberately generic (PRD FR-035 AC-3).
 const INVALID_API_KEY_MESSAGE: &str = "Missing or invalid API key.";
 
 /// Name of the environment variable holding the deployment environment.
@@ -38,6 +37,8 @@ const ENVIRONMENT_DEV: &str = "dev";
 /// Identity established by a verified key.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Principal {
+    /// Stable identifier of the key (never the secret). Rate limits are counted per this id.
+    pub key_id: String,
     /// True for `yy_test_` style keys, which select test mode (billing isolation).
     pub test_mode: bool,
 }
@@ -79,6 +80,10 @@ fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
     a.len() == b.len() && bool::from(a.ct_eq(b))
 }
 
+/// Key id of the dev key.
+#[cfg(feature = "dev-key")]
+const DEV_KEY_ID: &str = "dev";
+
 /// Static dev key verifier. Present only with the `dev-key` feature.
 #[cfg(feature = "dev-key")]
 #[derive(Debug, Clone)]
@@ -90,7 +95,10 @@ pub struct DevKeyVerifier {
 impl KeyVerifier for DevKeyVerifier {
     fn verify(&self, presented: &str) -> Result<Principal, AuthError> {
         if constant_time_eq(self.key.as_bytes(), presented.as_bytes()) {
-            Ok(Principal { test_mode: true })
+            Ok(Principal {
+                key_id: DEV_KEY_ID.to_owned(),
+                test_mode: true,
+            })
         } else {
             Err(AuthError::InvalidKey)
         }
@@ -156,15 +164,7 @@ pub fn authenticate(
 
 impl IntoResponse for AuthError {
     fn into_response(self) -> Response {
-        let body = format!(
-            r#"{{"error":{{"code":"{ERROR_CODE_INVALID_API_KEY}","message":"{INVALID_API_KEY_MESSAGE}"}}}}"#
-        );
-        (
-            StatusCode::UNAUTHORIZED,
-            [(header::CONTENT_TYPE, "application/json")],
-            body,
-        )
-            .into_response()
+        ApiError::new(ErrorCode::InvalidApiKey, INVALID_API_KEY_MESSAGE).into_response()
     }
 }
 
@@ -188,7 +188,13 @@ pub async fn require_auth(
 
 #[cfg(test)]
 mod tests {
-    use axum::{body::Body, http::Request, middleware, routing::get, Router};
+    use axum::{
+        body::Body,
+        http::{Request, StatusCode},
+        middleware,
+        routing::get,
+        Router,
+    };
     use http_body_util::BodyExt;
     use tower::ServiceExt;
 
@@ -234,7 +240,15 @@ mod tests {
         for s in [s1, s2, s3, s4] {
             assert_eq!(s, StatusCode::UNAUTHORIZED);
         }
-        assert!(b1 == b2 && b2 == b3 && b3 == b4);
+        // Bodies are identical apart from the per-request id.
+        let strip = |body: &str| {
+            let mut v: serde_json::Value = serde_json::from_str(body).unwrap();
+            assert!(v["error"]["request_id"].is_string());
+            v["error"]["request_id"] = serde_json::Value::Null;
+            v
+        };
+        let first = strip(&b1);
+        assert!([b2, b3, b4].iter().all(|b| strip(b) == first));
     }
 
     #[test]
@@ -296,7 +310,9 @@ mod tests {
         fn test_auth_devkey_principal_is_test_mode() {
             let key = fake_key("tm");
             let v = dev_verifier(Some("dev"), Some(&key)).unwrap();
-            assert_eq!(v.verify(&key), Ok(Principal { test_mode: true }));
+            let principal = v.verify(&key).unwrap();
+            assert!(principal.test_mode);
+            assert_eq!(principal.key_id, "dev");
         }
     }
 }

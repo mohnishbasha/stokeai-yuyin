@@ -113,6 +113,18 @@ pub enum Gender {
     Neutral,
 }
 
+impl Gender {
+    /// The catalogue and API spelling (`female`, `male`, `neutral`).
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Female => "female",
+            Self::Male => "male",
+            Self::Neutral => "neutral",
+        }
+    }
+}
+
 /// Approval status of a voice display name. Names are proposed by the agent and approved by
 /// the owner; until then they are provisional.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
