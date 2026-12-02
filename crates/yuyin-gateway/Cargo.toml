@@ -8,10 +8,16 @@ publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
 
+[features]
+# Static dev key shim (S3-T14). Off by default so release builds never contain it.
+# `scripts/dev.sh`, coverage and the CI test step enable it explicitly.
+dev-key = []
+
 [dependencies]
 anyhow.workspace = true
 axum.workspace = true
 clap.workspace = true
+subtle = "2.6.1"
 tokio.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true

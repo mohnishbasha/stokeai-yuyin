@@ -536,6 +536,20 @@ mod tests {
         assert_eq!(LanguageHint::default(), LanguageHint::Auto);
     }
 
+    /// LT-12: a language outside the five API values is rejected as `unsupported_language`.
+    #[test]
+    fn unit_text_tag_unsupported_language_value_rejected() {
+        for value in ["fr", "", "EN-US", "hi-IN", "english"] {
+            assert_eq!(
+                LanguageHint::parse(value),
+                Err(TextError::UnsupportedLanguage(value.to_owned())),
+                "{value:?}"
+            );
+        }
+        let err = LanguageHint::parse("fr").unwrap_err();
+        assert_eq!(err.to_string(), "unsupported language: fr");
+    }
+
     #[test]
     fn test_locale_from_hint_only_en_us_is_us() {
         assert_eq!(Locale::from_hint(LanguageHint::Auto), Locale::In);

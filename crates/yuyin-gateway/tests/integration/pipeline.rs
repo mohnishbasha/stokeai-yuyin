@@ -1,5 +1,5 @@
 //! Integration tests for the per-stream pipeline (S3-T03, docs/TEST_PLAN.md EN-11 to EN-14,
-//! EN-31, EN-36). Every test runs on `FakeEngine`, wrapped by `Probe` to observe calls.
+//! EN-41, EN-46). Every test runs on `FakeEngine`, wrapped by `Probe` to observe calls.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -299,6 +299,7 @@ async fn integration_gateway_pipeline_clientdisconnect_cancelssynthesis() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[allow(non_snake_case)] // the name is the scenario id fixed by the sprint plan
 async fn integration_gateway_pipeline_workerpanic_errorEventAndReplacement() {
     let probe = Probe::new(FakeConfig {
         samples_per_char: 50,
