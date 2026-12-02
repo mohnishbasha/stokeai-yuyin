@@ -721,6 +721,8 @@ Server to client:
 
 Limits: 20,000 code points per connection, 10 minute maximum duration, 30 s idle timeout, ping every 20 s. Exceeding the code point limit yields an `error` frame with `text_too_long` and close. Idle or over-duration closes use normal WebSocket close codes with a final `error` frame where possible.
 
+Implementation (`crates/yuyin-gateway/src/ws.rs`, S3-T08). A valid `Authorization` header is checked before the upgrade (a bad key is a plain 401); without one the socket upgrades and waits for the `auth` message. Incoming text is held in a buffer and released at a clause boundary (`\n`, `;`, the danda, or `.`, `,`, `:`, `!`, `?` followed by whitespace, so `3.14` and `1,000` are not cut), on `flush`, or on `end`; a clause longer than one segment is released at its last whole word. The server writes one message at a time and does not read from the synthesis stream while a write is pending, so a client that stops reading fills the bounded pipeline channel and blocks only its own worker; a write with no progress for 30 s closes the connection and the stream is settled for delivered segments only. Close codes: 1000 for `done`, idle and over-duration (reason `idle_timeout` or `max_duration`, no error frame, as no error code fits), 1002 for protocol violations, 1008 for start and policy errors and the code point limit, 1011 for engine failures. `SpeechPolicy::begin` is called once at `start` with `chars: 0`; per-message reservation waits for the ledger (Sprint 4). The origin allowlist (WS-11), the per-key concurrent stream limit (WS-23) and the ledger tie of `chars_billed` (WS-07) are not part of this task.
+
 ### 11.9 Limits summary
 
 | Limit | Value | Config |

@@ -602,27 +602,27 @@ Corpus growth plan (NFR-011): each Sprint 1 class task adds its rows (S1-T03 to 
 
 | ID | Test name | Type | Given / When / Then | Spec ref | Sprint | Status |
 |---|---|---|---|---|---|---|
-| WS-01 | it_ws_stream_start_text_end_yields_started_audio_done | Integration | Given a valid key, when start, text, end are sent, then `started`, binary frames, `segment`, `done` arrive in order | FR-002 | S3 | ⚠️ Deferred |
-| WS-02 | it_ws_stream_started_carries_request_id_and_sample_rate_24000 | Integration | Given a start message, when `started` is read, then request_id and sample_rate 24000 are present | FR-002 | S3 | ⚠️ Deferred |
-| WS-03 | it_ws_stream_word_by_word_text_yields_continuous_audio | Integration | Given text sent one word at a time, when streaming, then audio flows without gaps beyond a threshold | FR-002 | S3 | ⚠️ Deferred |
-| WS-04 | it_ws_stream_partial_word_held_until_whitespace_or_punct | Integration | Given token-style partial words, when sent, then a partial word is not synthesised until whitespace or punctuation | FR-002 | S3 | ⚠️ Deferred |
-| WS-05 | it_ws_stream_flush_synthesises_buffered_text_now | Integration | Given buffered partial sentence, when `flush` is sent, then it is synthesised immediately | FR-002 | S3 | ⚠️ Deferred |
-| WS-06 | it_ws_stream_segment_event_has_chars_and_ttfa | Integration | Given a segment, when finished, then `segment` has `chars` and `ttfa_ms` | FR-002 | S3 | ⚠️ Deferred |
+| WS-01 | it_ws_stream_start_text_end_yields_started_audio_done | Integration | Given a valid key, when start, text, end are sent, then `started`, binary frames, `segment`, `done` arrive in order | FR-002 | S3 | ✅ Automated |
+| WS-02 | it_ws_stream_started_carries_request_id_and_sample_rate_24000 | Integration | Given a start message, when `started` is read, then request_id and sample_rate 24000 are present | FR-002 | S3 | ✅ Automated |
+| WS-03 | it_ws_stream_word_by_word_text_yields_continuous_audio | Integration | Given text sent one word at a time, when streaming, then audio flows without gaps beyond a threshold | FR-002 | S3 | ✅ Automated |
+| WS-04 | it_ws_stream_partial_word_held_until_whitespace_or_punct | Integration | Given token-style partial words, when sent, then a partial word is not synthesised until whitespace or punctuation | FR-002 | S3 | ✅ Automated |
+| WS-05 | it_ws_stream_flush_synthesises_buffered_text_now | Integration | Given buffered partial sentence, when `flush` is sent, then it is synthesised immediately | FR-002 | S3 | ✅ Automated |
+| WS-06 | it_ws_stream_segment_event_has_chars_and_ttfa | Integration | Given a segment, when finished, then `segment` has `chars` and `ttfa_ms` | FR-002 | S3 | ✅ Automated |
 | WS-07 | it_ws_stream_done_chars_billed_matches_ledger | Integration | Given a completed stream, when `done` is read, then `chars_billed` equals the ledger debit chars | FR-002, FR-018 | S4 | ⚠️ Deferred |
-| WS-08 | it_ws_stream_auth_header_accepted | Integration | Given an Authorization header, when connecting, then the connection is accepted | FR-002, FR-015 | S3 | ⚠️ Deferred |
-| WS-09 | it_ws_stream_first_message_auth_for_browsers | Integration | Given no header and first message `{type:auth, api_key}`, when sent, then the connection proceeds | FR-002 | S3 | ⚠️ Deferred |
-| WS-10 | it_ws_stream_invalid_key_error_event_and_close | Integration | Given a bad key, when connecting, then an `error` with `invalid_api_key` is sent and the socket closes with no audio | FR-002, FR-015 | S3 | ⚠️ Deferred |
+| WS-08 | it_ws_stream_auth_header_accepted | Integration | Given an Authorization header, when connecting, then the connection is accepted | FR-002, FR-015 | S3 | ✅ Automated |
+| WS-09 | it_ws_stream_first_message_auth_for_browsers | Integration | Given no header and first message `{type:auth, api_key}`, when sent, then the connection proceeds | FR-002 | S3 | ✅ Automated |
+| WS-10 | it_ws_stream_invalid_key_error_event_and_close | Integration | Given a bad key, when connecting, then an `error` with `invalid_api_key` is sent and the socket closes with no audio | FR-002, FR-015 | S3 | ✅ Automated |
 | WS-11 | it_ws_stream_origin_check_rejects_disallowed_origin | Integration | Given a disallowed Origin, when connecting, then it is rejected | NFR-016, SPRINT_PLAN S6-T06 | S6 | ⚠️ Deferred |
-| WS-12 | it_ws_stream_limit_20000_cp_per_connection | Integration | Given text beyond 20,000 code points total, when the limit is crossed, then an error event with the documented code is sent and the connection closes after in-flight audio completes | FR-002 | S3 | ⚠️ Deferred |
-| WS-13 | it_ws_stream_max_duration_10_minutes | Integration | Given a connection at 10 minutes, when the limit is reached, then it is closed cleanly (test uses a scaled clock) | FR-002 | S3 | ⚠️ Deferred |
-| WS-14 | it_ws_stream_idle_timeout_30s | Integration | Given no client frames for 30 s, when the timer fires, then the connection closes (scaled clock) | FR-002 | S3 | ⚠️ Deferred |
-| WS-15 | it_ws_stream_unknown_message_type_error_not_crash | Integration | Given an unknown `type`, when sent, then an `error` event and the stream survives or closes per spec | FR-002 | S3 | ⚠️ Deferred |
-| WS-16 | it_ws_stream_text_before_start_error | Integration | Given `text` before `start`, when sent, then an error event | FR-002 | S3 | ⚠️ Deferred |
-| WS-17 | it_ws_stream_unknown_voice_error_event_422_semantics | Integration | Given unknown voice in `start`, when sent, then an error event with `unknown_voice` and no audio | FR-003 | S3 | ⚠️ Deferred |
-| WS-18 | it_ws_stream_client_stops_reading_pauses_then_closes_after_30s | Integration | Given a client that stops reading, when 30 s pass, then synthesis paused and then the stream closes; only that stream is affected | FR-002, ARCH pipeline | S3 | ⚠️ Deferred |
-| WS-19 | it_ws_stream_client_disconnect_bills_only_delivered_segments | Integration | Given a mid-stream disconnect, when settled, then only fully written segments are billed | FR-018 | S4 | ⚠️ Deferred |
-| WS-20 | it_ws_stream_error_event_includes_retry_after_on_capacity | Integration | Given a full node, when connecting, then `error` carries `at_capacity` and `retry_after` | FR-019 | S3 | ⚠️ Deferred |
-| WS-21 | it_ws_stream_binary_frames_ogg_pages_for_opus | Integration | Given `format: opus`, when audio arrives, then each binary frame is Ogg page data and concatenation decodes | FR-014 | S3 | ⚠️ Deferred |
+| WS-12 | it_ws_stream_limit_20000_cp_per_connection | Integration | Given text beyond 20,000 code points total, when the limit is crossed, then an error event with the documented code is sent and the connection closes after in-flight audio completes | FR-002 | S3 | ✅ Automated |
+| WS-13 | it_ws_stream_max_duration_10_minutes | Integration | Given a connection at 10 minutes, when the limit is reached, then it is closed cleanly (test uses a scaled clock) | FR-002 | S3 | ✅ Automated |
+| WS-14 | it_ws_stream_idle_timeout_30s | Integration | Given no client frames for 30 s, when the timer fires, then the connection closes (scaled clock) | FR-002 | S3 | ✅ Automated |
+| WS-15 | it_ws_stream_unknown_message_type_error_not_crash | Integration | Given an unknown `type`, when sent, then an `error` event and the stream survives or closes per spec | FR-002 | S3 | ✅ Automated |
+| WS-16 | it_ws_stream_text_before_start_error | Integration | Given `text` before `start`, when sent, then an error event | FR-002 | S3 | ✅ Automated |
+| WS-17 | it_ws_stream_unknown_voice_error_event_422_semantics | Integration | Given unknown voice in `start`, when sent, then an error event with `unknown_voice` and no audio | FR-003 | S3 | ✅ Automated |
+| WS-18 | it_ws_stream_client_stops_reading_pauses_then_closes_after_30s | Integration | Given a client that stops reading, when 30 s pass, then synthesis paused and then the stream closes; only that stream is affected | FR-002, ARCH pipeline | S3 | ✅ Automated |
+| WS-19 | it_ws_stream_client_disconnect_bills_only_delivered_segments | Integration | Given a mid-stream disconnect, when settled, then only fully written segments are billed | FR-018 | S4 | ⚠️ Deferred (gateway half covered by `integration_gateway_ws_disconnect_billsOnlyDeliveredSegments`; ledger half is S4) |
+| WS-20 | it_ws_stream_error_event_includes_retry_after_on_capacity | Integration | Given a full node, when connecting, then `error` carries `at_capacity` and `retry_after` | FR-019 | S3 | ✅ Automated |
+| WS-21 | it_ws_stream_binary_frames_ogg_pages_for_opus | Integration | Given `format: opus`, when audio arrives, then each binary frame is Ogg page data and concatenation decodes | FR-014 | S3 | ✅ Automated |
 | WS-22 | contract_ws_protocol_messages_match_spec_schema | Contract | Given recorded sessions, when validated against the message schemas, then all conform | FR-002 | S3 | ⚠️ Deferred |
 | WS-23 | it_ws_stream_per_key_concurrent_stream_limit_10 | Integration | Given 11 concurrent streams on one key, when the 11th starts, then it is rejected with 429 semantics | FR-019 | S4 | ⚠️ Deferred |
 
