@@ -139,7 +139,8 @@ fn load_state(cfg: &config::ServeConfig) -> anyhow::Result<(rest::AppState, Opti
     };
     let verifier = auth::dev_verifier_from_env().unwrap_or_else(|| Arc::new(auth::DenyAll));
     let state = rest::AppState::new(voices, &cfg.public_base_url, verifier)
-        .with_max_text_chars(cfg.max_text_chars);
+        .with_max_text_chars(cfg.max_text_chars)
+        .with_admission(admission::Admission::from_config(cfg)?);
     match cfg.engine_kind() {
         config::EngineKind::Fake => {
             anyhow::ensure!(
@@ -375,7 +376,15 @@ mod tests {
     async fn test_main_run_shutdown_ready_returns_ok() {
         init_tracing();
         init_tracing();
-        let cli = Cli::try_parse_from(["yuyin-gateway", "serve", "--bind", "127.0.0.1:0"]).unwrap();
+        let cli = Cli::try_parse_from([
+            "yuyin-gateway",
+            "serve",
+            "--bind",
+            "127.0.0.1:0",
+            "--capacity-streams",
+            "1",
+        ])
+        .unwrap();
         run(cli, std::future::ready(())).await.unwrap();
     }
 

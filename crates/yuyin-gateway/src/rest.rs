@@ -20,6 +20,7 @@ use serde_json::json;
 use yuyin_engine::registry::VoiceRegistry;
 use yuyin_text::{Lang, LanguageHint, NormaliseOptions, TextError};
 
+use crate::admission::Admission;
 use crate::auth::{self, KeyVerifier};
 use crate::errors::{ApiError, ErrorCode};
 use crate::ratelimit::{self, RateLimiter};
@@ -48,6 +49,9 @@ pub struct AppState {
     pub pipeline: Option<Pipeline>,
     /// The one place credit reservation, admission and settlement attach to a speech request.
     pub policy: Arc<dyn SpeechPolicy>,
+    /// The admission controller behind `policy`, when installed by [`AppState::with_admission`].
+    /// Drain (T10) and metrics (T12) read it.
+    pub admission: Option<Admission>,
     /// Whether `fake-` dev voices may be spoken although they are not public. True only for the
     /// fake engine in dev mode (`YUYIN_ENV=dev` with the dev key).
     pub allow_dev_voices: bool,
@@ -77,6 +81,7 @@ impl AppState {
             )),
             pipeline: None,
             policy: Arc::new(AllowAll),
+            admission: None,
             allow_dev_voices: false,
             max_text_chars: yuyin_text::DEFAULT_MAX_CHARS,
         }
@@ -91,9 +96,18 @@ impl AppState {
 
     /// Replaces the speech policy (credit reservation, admission, settlement).
     #[must_use]
-    #[allow(dead_code)] // called by T09 admission wiring; tests use it today
+    #[allow(dead_code)] // for policies other than admission (credit reservation, tests)
     pub fn with_policy(mut self, policy: Arc<dyn SpeechPolicy>) -> Self {
         self.policy = policy;
+        self
+    }
+
+    /// Guards speech with `admission` (it becomes the speech policy) and answers a full worker
+    /// queue with its `Retry-After`.
+    #[must_use]
+    pub fn with_admission(mut self, admission: Admission) -> Self {
+        self.policy = Arc::new(admission.clone());
+        self.admission = Some(admission);
         self
     }
 
