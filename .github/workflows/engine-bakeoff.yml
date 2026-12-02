@@ -1,0 +1,46 @@
+# Engine bake-off on a native x86 runner (S3-T18, ADR-015). Manual only, plus a run from a PR that
+# edits this file so it can be exercised before it exists on the default branch.
+# Uploads results.json and report.md only: no model weights and no audio.
+name: engine-bakeoff
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - ".github/workflows/engine-bakeoff.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  bakeoff-x86:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+      - name: Show the runner
+        run: |
+          echo "nproc: $(nproc)"
+          lscpu | grep -E 'Model name|Architecture|^CPU\(s\)|Thread|Socket'
+          free -m
+      - name: Require 4 vCPU x86
+        run: |
+          [[ "$(uname -m)" == x86_64 ]] || { echo "not x86_64"; exit 1; }
+          [[ "$(nproc)" -eq 4 ]] || { echo "runner has $(nproc) vCPUs, want 4"; exit 1; }
+      - name: Fetch models and verify models.sha256
+        run: bench/engine-bakeoff/fetch.sh
+      - name: Run the bake-off (linux/amd64 container, --cpus 4, native)
+        run: bench/engine-bakeoff/run-docker.sh amd64 --label gha-ubuntu-x86-4vcpu --out out/bench-gha-x86
+      - name: Check the output holds only JSON and Markdown
+        run: |
+          cd bench/engine-bakeoff/out/bench-gha-x86
+          ls -l
+          [[ "$(ls | sort | tr '\n' ' ')" == "report.md results.json " ]] || { echo "unexpected files"; exit 1; }
+      - uses: actions/upload-artifact@v7
+        with:
+          name: engine-bakeoff-gha-ubuntu-x86-4vcpu
+          path: |
+            bench/engine-bakeoff/out/bench-gha-x86/results.json
+            bench/engine-bakeoff/out/bench-gha-x86/report.md
+          if-no-files-found: error
+          retention-days: 30
