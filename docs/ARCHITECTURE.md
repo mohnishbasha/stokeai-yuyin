@@ -1335,7 +1335,7 @@ yuyin-tts/                           (repository root: stokeai-yuyin, see ADR-01
 ├── deny.toml  .gitleaks.toml  .prettierignore  redocly.yaml  clippy.toml  rustfmt.toml  .env.development.example
 ├── .githooks/pre-commit
 ├── .github/
-│   ├── workflows/{ci.yml,security.yml,licence-check.yml,release.yml,deploy-staging.yml,weekly-fuzz.yml,licence-sign.yml}
+│   ├── workflows/{ci.yml,security.yml,licence-check.yml,release.yml,deploy-staging.yml,weekly-fuzz.yml,licence-sign.yml,engine-bakeoff.yml}
 │   ├── actions/setup/action.yml
 │   ├── ISSUE_TEMPLATE/{task.md,bug_report.md}
 │   ├── pull_request_template.md
