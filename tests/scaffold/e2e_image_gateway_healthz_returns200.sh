@@ -9,7 +9,7 @@ name="yuyin-sc12-$$"
 port=28081
 trap 'docker rm -f "$name" >/dev/null 2>&1 || true' EXIT
 build_gateway_image full "$tag"
-docker run -d --name "$name" -p "127.0.0.1:$port:8080" "$tag" >/dev/null
+docker run -d --name "$name" -e YUYIN_ENV=dev -p "127.0.0.1:$port:8080" "$tag" >/dev/null
 code=000
 for _ in $(seq 30); do
   code="$(curl -s -o /tmp/yy_sc12_body -w '%{http_code}' "http://127.0.0.1:$port/healthz" || true)"

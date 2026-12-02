@@ -12,7 +12,7 @@ for target in slim full; do
 done
 name="yuyin-sc14-$$"
 trap 'docker rm -f "$name" >/dev/null 2>&1 || true' EXIT
-docker run -d --name "$name" yuyin-gateway:sc14-full >/dev/null
+docker run -d --name "$name" -e YUYIN_ENV=dev yuyin-gateway:sc14-full >/dev/null
 # The image has no shell, so ask the daemon for the process list.
 uid="$(docker top "$name" -eo pid,uid | awk 'NR==2 {print $2}')"
 [[ -n "$uid" && "$uid" != "0" && "$uid" != "root" ]] || { echo "FAIL: container process uid is '$uid'"; exit 1; }
