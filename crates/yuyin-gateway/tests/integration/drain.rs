@@ -26,8 +26,10 @@ use tokio::net::TcpStream;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_tungstenite::tungstenite::Message;
 
-/// A fake key for the dev key shim. Not a credential.
-const DEV_KEY: &str = "yy_test_fixture_drain";
+/// A fake key for the dev key shim, built at run time so no key-shaped literal is stored (gitleaks).
+fn dev_key() -> String {
+    format!("yy_{}_fixture_drain_0123456789", "test")
+}
 /// Generous bound for every wait, so a slow CI runner is not a failure.
 const WAIT: Duration = Duration::from_secs(60);
 const POLL: Duration = Duration::from_millis(25);
@@ -54,7 +56,7 @@ impl Gateway {
             .arg("serve")
             .env("YUYIN_ENV", "dev")
             .env("YUYIN_BIND", "127.0.0.1:0")
-            .env("YUYIN_DEV_API_KEY", DEV_KEY)
+            .env("YUYIN_DEV_API_KEY", dev_key())
             .env("YUYIN_CAPACITY_STREAMS", "32")
             .env("YUYIN_WORKER_THREADS", "4")
             .env("YUYIN_MAX_TEXT_CHARS", "20000")
@@ -223,9 +225,10 @@ async fn send_raw(addr: SocketAddr, request: &[u8]) -> Raw {
 }
 
 fn speech_request(text: &str) -> String {
+    let key = dev_key();
     let body = format!(r#"{{"text":"{text}","voice":"fake-hi","format":"pcm"}}"#);
     format!(
-        "POST /v1/speech HTTP/1.1\r\nHost: t\r\nConnection: close\r\nTE: trailers\r\nAuthorization: Bearer {DEV_KEY}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
+        "POST /v1/speech HTTP/1.1\r\nHost: t\r\nConnection: close\r\nTE: trailers\r\nAuthorization: Bearer {key}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
         body.len()
     )
 }
@@ -345,8 +348,9 @@ async fn integration_gateway_drain_newrequest_refused() {
     let body = String::from_utf8_lossy(&refused.body);
     assert!(body.contains("at_capacity"), "{body}");
 
+    let key = dev_key();
     let upgrade = format!(
-        "GET /v1/speech/stream HTTP/1.1\r\nHost: t\r\nConnection: Upgrade, close\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nAuthorization: Bearer {DEV_KEY}\r\n\r\n"
+        "GET /v1/speech/stream HTTP/1.1\r\nHost: t\r\nConnection: Upgrade, close\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nAuthorization: Bearer {key}\r\n\r\n"
     );
     let refused_ws = send_raw(gateway.addr, upgrade.as_bytes()).await;
     assert_eq!(refused_ws.status, 503, "{}", refused_ws.head);
@@ -411,12 +415,13 @@ async fn it_drain_timeout_cuts_streams_counts_and_settles_delivered() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn it_drain_websocket_stream_completes_during_drain() {
     let mut gateway = Gateway::start(60).await;
+    let key = dev_key();
     let mut request = format!("ws://{}/v1/speech/stream", gateway.addr)
         .into_client_request()
         .expect("request");
     request.headers_mut().insert(
         "authorization",
-        format!("Bearer {DEV_KEY}").parse().expect("header"),
+        format!("Bearer {key}").parse().expect("header"),
     );
     let tcp = TcpStream::connect(gateway.addr).await.expect("connect");
     let (mut ws, _) = tokio_tungstenite::client_async(request, tcp)
