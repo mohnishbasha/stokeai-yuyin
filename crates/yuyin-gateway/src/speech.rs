@@ -46,6 +46,7 @@ use yuyin_engine::traits::VoiceId;
 use yuyin_gateway::pipeline::{EncodedEvent, EncodedStream, PipelineError, StreamError};
 use yuyin_text::{LanguageHint, NormaliseOptions, Segment};
 
+use crate::admission::{RejectReason, RETRY_AFTER_MIN_SECS};
 use crate::auth::Principal;
 use crate::errors::{new_request_id, ApiError, ErrorCode};
 use crate::rest::{body_error, text_error, AppState};
@@ -56,10 +57,6 @@ pub const FIRST_CHUNK_WAIT: Duration = Duration::from_millis(300);
 /// Encoded chunks buffered between the pump and the connection. Small on purpose: a slow
 /// reader must slow synthesis down, not grow memory (ARCHITECTURE section 7, backpressure).
 pub const BODY_BUFFER_CHUNKS: usize = 4;
-
-/// `Retry-After` for a full worker queue, in seconds. ARCHITECTURE section 8 clamps it to 1
-/// to 10 and computes it from active streams; S3-T09 replaces this with that computation.
-pub const QUEUE_FULL_RETRY_AFTER_SECS: u64 = 1;
 
 /// Longest accepted caller `request_id` (ASCII letters, digits, `_`, `-`, `.`).
 pub const MAX_REQUEST_ID_LEN: usize = 64;
@@ -104,7 +101,6 @@ impl AudioFormat {
 
 /// What a policy learns about a request before audio starts.
 #[derive(Debug, Clone, Copy)]
-#[allow(dead_code)] // read by the T09 admission and T12 metrics policies, not by `AllowAll`
 pub struct SpeechContext<'a> {
     /// Id of the authenticated key.
     pub key_id: &'a str,
@@ -206,27 +202,40 @@ fn engine_unavailable() -> ApiError {
     )
 }
 
-fn at_capacity() -> ApiError {
+/// 503 `at_capacity` with `Retry-After` of `retry_after` seconds (ARCHITECTURE section 8).
+pub(crate) fn at_capacity(retry_after: u64) -> ApiError {
     ApiError::new(
         ErrorCode::AtCapacity,
         "The server is at capacity. Retry after the delay.",
     )
-    .with_retry_after(QUEUE_FULL_RETRY_AFTER_SECS)
+    .with_retry_after(retry_after)
+}
+
+/// A full worker queue: counted, and answered with the admission controller's `Retry-After`
+/// (the minimum when no controller is installed).
+fn queue_full(state: &AppState) -> ApiError {
+    state.admission.as_ref().map_or_else(
+        || at_capacity(RETRY_AFTER_MIN_SECS),
+        |admission| {
+            admission.record_rejection(RejectReason::QueueFull);
+            at_capacity(admission.retry_after_secs())
+        },
+    )
 }
 
 /// Maps a failure before audio to the contracted response.
-fn pipeline_error(error: &PipelineError) -> ApiError {
+fn pipeline_error(state: &AppState, error: &PipelineError) -> ApiError {
     match error {
         PipelineError::Text(e) => text_error(e),
-        PipelineError::QueueFull => at_capacity(),
+        PipelineError::QueueFull => queue_full(state),
         PipelineError::PoolShutdown | PipelineError::StreamClosed => engine_unavailable(),
     }
 }
 
 /// Maps a stream failure that happened before the first byte to the contracted response.
-fn stream_error(error: &StreamError) -> ApiError {
+fn stream_error(state: &AppState, error: &StreamError) -> ApiError {
     match error {
-        StreamError::QueueFull => at_capacity(),
+        StreamError::QueueFull => queue_full(state),
         _ => engine_unavailable(),
     }
 }
@@ -529,7 +538,7 @@ async fn serve(
     );
     if let Err(error) = input.push_segments(prepared.segments) {
         settlement.end(Termination::Failed);
-        return Err(pipeline_error(&error));
+        return Err(pipeline_error(state, &error));
     }
     input.finish();
     let mut stream = stream.encoded(encoder);
@@ -568,7 +577,7 @@ async fn serve(
                     "speech failed before audio"
                 );
                 settlement.end(Termination::Failed);
-                return Err(stream_error(&error));
+                return Err(stream_error(state, &error));
             }
             None => {
                 settlement.end(Termination::Failed);

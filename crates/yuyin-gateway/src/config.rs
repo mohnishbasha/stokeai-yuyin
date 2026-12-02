@@ -27,6 +27,9 @@ pub const DEV_WORKER_THREADS: usize = 2;
 /// Default text limit in code points (`YUYIN_MAX_TEXT_CHARS`, ARCHITECTURE sections 11.1 and 18).
 pub const DEFAULT_MAX_TEXT_CHARS: usize = yuyin_text::DEFAULT_MAX_CHARS;
 
+/// Default capacity file (`YUYIN_CAPACITY_FILE`). Written by the benchmark harness only.
+pub const DEFAULT_CAPACITY_FILE: &str = "config/capacity.toml";
+
 /// Synthesis engine selected by `YUYIN_ENGINE` (ARCHITECTURE section 18).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
 pub enum EngineKind {
@@ -64,6 +67,16 @@ pub struct ServeConfig {
     /// Longest accepted REST text, in code points.
     #[arg(long, env = "YUYIN_MAX_TEXT_CHARS", default_value_t = DEFAULT_MAX_TEXT_CHARS)]
     pub max_text_chars: usize,
+    /// Measured capacities by instance class (written by the benchmark harness, never by hand).
+    #[arg(long, env = "YUYIN_CAPACITY_FILE", default_value = DEFAULT_CAPACITY_FILE)]
+    pub capacity_file: PathBuf,
+    /// Instance class that keys `capacity_file`.
+    #[arg(long, env = "YUYIN_INSTANCE_CLASS")]
+    pub instance_class: Option<String>,
+    /// Concurrent streams admitted. Replaces the measured value, never above it. Unset means the
+    /// measured value, or 8 in dev (ARCHITECTURE section 18).
+    #[arg(long, env = "YUYIN_CAPACITY_STREAMS")]
+    pub capacity_streams: Option<String>,
 }
 
 impl ServeConfig {
