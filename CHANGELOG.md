@@ -32,3 +32,6 @@ Sections: Added, Changed, Changed readings, Deprecated, Removed, Fixed, Security
 
 ### Changed
 - The golden corpus floor (`MIN_ROWS`) is raised to 1,244 rows, and the `run-golden` skill prints the runner's own per-class table.
+
+### Security
+- `pin-project-lite` 0.2.17 (yanked) updated to 0.2.19, and the test-only `serde_yaml_ng` (unmaintained `unsafe-libyaml`, RUSTSEC-2024-0449) replaced by `serde-saphyr`.
