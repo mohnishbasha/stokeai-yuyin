@@ -13,7 +13,7 @@ use crate::rest::test_support::{app, get_json, post_json, token};
 fn spec() -> Value {
     let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../api/openapi.yaml");
     let text = std::fs::read_to_string(path).unwrap();
-    serde_yaml_ng::from_str(&text).unwrap()
+    serde_saphyr::from_str(&text).unwrap()
 }
 
 /// Follows a `{"$ref": "#/a/b"}` chain to the object it names.

@@ -26,6 +26,7 @@ use crate::errors::{ApiError, ErrorCode};
 use crate::ratelimit::{self, RateLimiter};
 use crate::speech::{self, AllowAll, SpeechPolicy};
 use crate::voices;
+use crate::ws::{self, WsLimits};
 use yuyin_gateway::pipeline::Pipeline;
 
 /// Largest accepted JSON request body, in bytes (ARCHITECTURE 11 and 11.9: 64 KiB).
@@ -57,6 +58,8 @@ pub struct AppState {
     pub allow_dev_voices: bool,
     /// Longest accepted text in code points (`YUYIN_MAX_TEXT_CHARS`).
     pub max_text_chars: usize,
+    /// Limits and timeouts of `GET /v1/speech/stream` (S3-T08).
+    pub ws: WsLimits,
 }
 
 impl AppState {
@@ -84,6 +87,7 @@ impl AppState {
             admission: None,
             allow_dev_voices: false,
             max_text_chars: yuyin_text::DEFAULT_MAX_CHARS,
+            ws: WsLimits::default(),
         }
     }
 
@@ -115,6 +119,14 @@ impl AppState {
     #[must_use]
     pub fn with_dev_voices(mut self, allow: bool) -> Self {
         self.allow_dev_voices = allow;
+        self
+    }
+
+    /// Replaces the WebSocket limits and timeouts (tests scale them down).
+    #[must_use]
+    #[allow(dead_code)] // used by tests; deployments keep the contract defaults
+    pub fn with_ws_limits(mut self, limits: WsLimits) -> Self {
+        self.ws = limits;
         self
     }
 
@@ -152,6 +164,8 @@ pub fn router(state: AppState) -> Router {
         .route("/healthz", get(healthz))
         .route("/readyz", get(readyz))
         .merge(authed)
+        // Authenticates inside the handler: browsers cannot set headers (FR-002).
+        .route(ws::PATH, get(ws::upgrade))
         .layer(axum::extract::DefaultBodyLimit::max(MAX_BODY_BYTES))
         .with_state(state)
 }
