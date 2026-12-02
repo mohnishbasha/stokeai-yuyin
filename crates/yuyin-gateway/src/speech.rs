@@ -90,7 +90,7 @@ impl AudioFormat {
         }
     }
 
-    fn encoder(self) -> Result<Box<dyn StreamEncoder>, EncodeError> {
+    pub(crate) fn encoder(self) -> Result<Box<dyn StreamEncoder>, EncodeError> {
         Ok(match self {
             Self::Opus => Box::new(OggOpusEncoder::new()?),
             Self::Pcm => Box::new(PcmEncoder::new()),
@@ -196,7 +196,7 @@ fn invalid(message: &str) -> ApiError {
     ApiError::new(ErrorCode::InvalidRequest, message)
 }
 
-fn engine_unavailable() -> ApiError {
+pub(crate) fn engine_unavailable() -> ApiError {
     ApiError::new(
         ErrorCode::EngineUnavailable,
         "The speech engine is unavailable.",
@@ -225,7 +225,7 @@ fn queue_full(state: &AppState) -> ApiError {
 }
 
 /// Maps a failure before audio to the contracted response.
-fn pipeline_error(state: &AppState, error: &PipelineError) -> ApiError {
+pub(crate) fn pipeline_error(state: &AppState, error: &PipelineError) -> ApiError {
     match error {
         PipelineError::Text(e) => text_error(e),
         PipelineError::QueueFull => queue_full(state),
@@ -234,7 +234,7 @@ fn pipeline_error(state: &AppState, error: &PipelineError) -> ApiError {
 }
 
 /// Maps a stream failure that happened before the first byte to the contracted response.
-fn stream_error(state: &AppState, error: &StreamError) -> ApiError {
+pub(crate) fn stream_error(state: &AppState, error: &StreamError) -> ApiError {
     match error {
         StreamError::QueueFull => queue_full(state),
         _ => engine_unavailable(),
@@ -242,7 +242,7 @@ fn stream_error(state: &AppState, error: &StreamError) -> ApiError {
 }
 
 /// A short label for logs: never the error text, which could hold engine detail.
-fn stream_error_kind(error: &StreamError) -> &'static str {
+pub(crate) fn stream_error_kind(error: &StreamError) -> &'static str {
     match error {
         StreamError::WorkerPanicked => "worker_panicked",
         StreamError::Engine(_) => "engine",
@@ -263,7 +263,7 @@ fn valid_request_id(id: &str) -> bool {
 
 /// Whether the caller may speak `voice`: public voices, and `fake-` dev voices only when the
 /// deployment enabled them (fake engine in dev mode).
-fn visible(state: &AppState, voice: &Voice) -> bool {
+pub(crate) fn visible(state: &AppState, voice: &Voice) -> bool {
     voice.public || (state.allow_dev_voices && voice.id.starts_with(FAKE_VOICE_PREFIX))
 }
 

@@ -713,10 +713,10 @@ Priority convention: p0 means the task is directly required by the sprint gate; 
 - **Spec references:** PRD FR-002; ARCHITECTURE "WebSocket protocol"
 - **Description:** Protocol as in the contract. Incoming text is buffered until a segment boundary or `flush`. Supports LLM-style token streaming: partial words are held until whitespace or punctuation arrives. Backpressure: if the client stops reading, synthesis for that stream pauses, and after 30 s the stream is closed.
 - **Acceptance criteria:**
-  - [ ] A test client that sends one word every 50 ms hears continuous speech with no gap longer than 400 ms beyond what the text timing implies (measured on `FakeEngine`)
-  - [ ] Partial words are held until whitespace or punctuation
-  - [ ] Backpressure pauses synthesis and closes the stream after 30 s
-  - [ ] `flush` forces synthesis of buffered text
+  - [x] A test client that sends one word every 50 ms hears continuous speech with no gap longer than 400 ms beyond what the text timing implies (measured on `FakeEngine`)
+  - [x] Partial words are held until whitespace or punctuation
+  - [x] Backpressure pauses synthesis and closes the stream after 30 s (scaled test on every run; the real 30 s clock ran once with `--ignored`)
+  - [x] `flush` forces synthesis of buffered text
 - **Test scenarios to add:** integration_gateway_ws_wordevery50ms_nogapover400ms, integration_gateway_ws_partialword_heldUntilBoundary, integration_gateway_ws_clientstopsreading_closesafter30s, integration_gateway_ws_flush_synthesisesbufferedtext
 
 ### S3-T09: Admission control and 503 behaviour
