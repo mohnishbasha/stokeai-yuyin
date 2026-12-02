@@ -119,6 +119,27 @@ proptest! {
         }
     }
 
+    /// prop_text_tag_spans_cover_input_exactly (LT-13)
+    ///
+    /// The tagged spans start at byte 0, are contiguous, and end at the length of the clean
+    /// text, for every language hint.
+    #[test]
+    fn prop_text_tag_spans_cover_input_exactly(
+        text in any_text(),
+        language in hint(),
+    ) {
+        let opts = options(language, true);
+        let Ok(cleaned) = clean(&text, &opts) else { return Ok(()); };
+        let tagged = tag::tag(&tokenise(&cleaned), &cleaned, Lexicons::builtin(), language);
+        let mut next = 0;
+        for t in &tagged {
+            prop_assert_eq!(t.span.range.start, next, "gap or overlap before {:?}", t);
+            prop_assert!(t.span.range.end > t.span.range.start, "empty span {:?}", t);
+            next = t.span.range.end;
+        }
+        prop_assert_eq!(next, cleaned.as_str().len());
+    }
+
     /// property_text_segmenter_anyinput_spancoverageexact
     ///
     /// Through the public pipeline: the `char_span` values of the segments start at 0, are

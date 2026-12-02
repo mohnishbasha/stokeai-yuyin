@@ -1,1 +1,57 @@
-# Placeholder from Sprint 0. Contents are defined in docs/ARCHITECTURE.md and filled by the sprint that owns this file.
+# Public voice catalogue (PRD FR-003, ARCHITECTURE "Voice registry", loaded by
+# crates/yuyin-engine/src/registry.rs).
+#
+# No real model voice is listed. Owner decision #184 (O18) is open: the Sprint 1 bake-off found
+# no licence-clean Hindi voice and ADR-015 picks no engine. A real voice is added only after
+# its licence review passed, its evidence file in docs/licences/ has a `Verdict: CLEAN` line,
+# and it is marked `public = true`. Until then only the FakeEngine dev voices below are
+# listed, `public = false`, so the gateway and pipeline have something to serve in dev.
+# The `fake-` id prefix is reserved for them and rejected on a public voice.
+#
+# Proposed display names for the first real voices (PENDING OWNER APPROVAL, owner item O11;
+# original names, none copied from another TTS vendor):
+#   Hindi female: Aarohi, Meera   Hindi male: Kabir, Vihaan
+#   Hinglish female: Tanvi        Hinglish male: Rohan
+#   en-IN female: Ishita          en-IN male: Arnav
+#   en-US female: Claire          en-US male: Owen
+#
+# Entry shape, one table per voice (this block is a comment, not data):
+#
+#   [[voice]]
+#   id = "hi-f-example"                  # stable slug, lowercase letters, digits, single hyphens
+#   display_name = "Example"             # original first name
+#   name_status = "pending-owner-approval"   # or "approved" once the owner signs off
+#   public = true                        # false for dev voices
+#   engine_voice = "model/speaker"       # engine-specific voice reference
+#   languages = ["hi", "hinglish"]       # from: hi, hinglish, en-IN, en-US (first is primary)
+#   gender = "female"                    # female, male, or neutral
+#   style = "neutral"
+#   licence_ref = "example.md"           # file name in docs/licences/ that must exist
+#   sample_text = "A short original sample sentence."
+#
+# v1 target: at least 6 public voices covering hi, hinglish, en-IN, en-US, no near-duplicates.
+schema_version = 1
+
+[[voice]]
+id = "fake-hi"
+display_name = "Fake Hindi"
+name_status = "not-applicable"
+public = false
+engine_voice = "fake-hi"
+languages = ["hi"]
+gender = "neutral"
+style = "dev"
+licence_ref = "fake-engine.md"
+sample_text = "This is a development voice."
+
+[[voice]]
+id = "fake-en"
+display_name = "Fake English"
+name_status = "not-applicable"
+public = false
+engine_voice = "fake-en"
+languages = ["en-IN"]
+gender = "neutral"
+style = "dev"
+licence_ref = "fake-engine.md"
+sample_text = "This is a development voice."

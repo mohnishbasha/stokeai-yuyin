@@ -13,6 +13,7 @@ opus = "0.4"
 thiserror = { workspace = true }
 
 [dev-dependencies]
+hound = "3.5"
 ogg = "0.9"
 
 # Same as [workspace.lints] except unsafe_code, which is deny here so FFI

@@ -154,3 +154,4 @@ golden_hi_url_query_dropped	hi	url	https://example.com/pay?id=1	example डॉ�
 golden_hinglish_url_pay	hinglish	url	https://example.com/pay par jayein.	example डॉट कॉम स्लैश pay par jayein.	
 golden_hinglish_url_www	hinglish	url	www.example.in dekhein.	डब्ल्यू डब्ल्यू डब्ल्यू डॉट example डॉट इन dekhein.	
 golden_hinglish_url_org	hinglish	url	Link: https://example.org/help	Link: example डॉट ऑर्ग स्लैश help	
+golden_en_us_range_money_range	en-US	range	$5-$10	five to ten dollars	NM-RNG-03
