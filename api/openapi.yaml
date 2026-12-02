@@ -46,7 +46,11 @@ paths:
               $ref: "#/components/schemas/SpeechRequest"
       responses:
         "200":
-          description: Chunked audio, 24 kHz mono.
+          description: >-
+            Chunked audio, 24 kHz mono. pcm is raw signed 16-bit little-endian
+            samples with no header. wav is the same samples behind a 44-byte
+            header whose RIFF size and data size are both 0xFFFFFFFF (length
+            unknown); read until the stream ends.
           headers:
             X-Request-Id:
               $ref: "#/components/headers/XRequestId"
@@ -64,15 +68,10 @@ paths:
                 type: string
                 format: binary
             audio/pcm;rate=24000:
-              description: Raw signed 16-bit little-endian samples, 24 kHz mono, no header.
               schema:
                 type: string
                 format: binary
             audio/wav:
-              description: >-
-                Streamed WAV, 24 kHz mono 16-bit. The RIFF size and data size
-                header fields are 0xFFFFFFFF (length unknown); read until the
-                stream ends.
               schema:
                 type: string
                 format: binary
