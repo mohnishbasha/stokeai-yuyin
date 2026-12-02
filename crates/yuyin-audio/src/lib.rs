@@ -4,6 +4,7 @@
 
 #![deny(unsafe_code)]
 
+pub mod encoder;
 pub mod ogg;
 pub mod opus;
 pub mod pcm;

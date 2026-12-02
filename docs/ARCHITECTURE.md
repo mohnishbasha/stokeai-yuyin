@@ -258,9 +258,15 @@ Format: context, decision, consequences, status. Entries ADR-001 to ADR-014 reco
 ### ADR-020 libopus and ONNX Runtime linking
 
 - Context: The self-host tarball prefers static linking (musl target) where licences allow. libopus and ONNX Runtime each have licence and build-system constraints, and the chosen engine binding depends on ADR-015.
-- Decision: Deferred. Opus linking is decided in Sprint 1 or 3 when `yuyin-audio` is built; ONNX Runtime linking is decided in Sprint 3 after ADR-015. The record must state static or dynamic for each, the target (glibc or musl) per artifact, and the licence basis.
-- Consequences: The distroless base (`cc` versus `static`) in `Dockerfile.gateway` depends on this outcome. Until decided, the Dockerfile uses `distroless/cc`.
-- Status: Proposed.
+- Decision, Opus half (accepted in Sprint 3, S3-T04):
+  - Binding: the `opus` crate (0.4, MIT or Apache-2.0), a safe wrapper over `opusic-sys` (BSD-3-Clause) with the `bundled` feature, which compiles the vendored libopus source with cmake and links it **statically**. No system libopus and no `pkg-config` lookup are used, so a binary has no runtime dependency on libopus.
+  - Target per artifact: the `yuyin-gateway` container images (`slim`, `full`) build for glibc (`x86_64-unknown-linux-gnu`, `aarch64-unknown-linux-gnu`) and run on `distroless/cc`. The self-host tarball may use musl (`*-unknown-linux-musl`); the bundled build compiles libopus from source for either libc, so the Opus half does not block it. The glibc and musl choices for the tarball are otherwise governed by the ONNX Runtime half.
+  - Licence basis: libopus is BSD-3-Clause (Xiph.Org, Skype, Broadcom, with a royalty-free patent grant for the Opus codec), inside the `deny.toml` allowlist. `cargo deny check licenses` passes with `opus` and `opusic-sys` in the tree.
+  - Build requirement: a C compiler and `cmake` on the build host. GitHub `ubuntu-24.04` and `ubuntu-24.04-arm` runners ship both. `deploy/docker/Dockerfile.gateway` installs `cmake` in the `chef` stage (the `rust:bookworm` image has no cmake).
+  - Muxing: Ogg pages are written by `yuyin-audio/src/ogg.rs` (about 150 lines, no dependency) because the encoder needs exact control of page boundaries and granule positions. The `ogg` crate is a dev-dependency only, used by tests as an independent reader.
+- Decision, ONNX Runtime half: Deferred to Sprint 3 after ADR-015. The record must state static or dynamic, the target (glibc or musl) per artifact, and the licence basis.
+- Consequences: The distroless base (`cc` versus `static`) in `Dockerfile.gateway` still depends on the ONNX Runtime half; until then the Dockerfile uses `distroless/cc`. Opus alone would allow `distroless/static` on musl. `unsafe` is not needed for Opus (the wrapper is safe), so the `deny(unsafe_code)` exception in `yuyin-audio` is unused for now.
+- Status: Accepted (Opus half). Proposed (ONNX Runtime half, see ADR-015).
 
 ### ADR-021 Light theme token corrections
 
@@ -533,7 +539,7 @@ Goal: time to first audio (TTFA) as low as possible, then keep audio flowing ahe
 - Each segment carries the context language of its sentence. A code-switched span inside a sentence does not start a new segment, so a Hinglish sentence reaches the engine as one segment in the sentence's matrix language.
 - Pace: `pace_hint` from the normaliser (for example 0.85 for OTP digits) multiplies the request `pace`. The engine receives the combined value; where the model cannot change speed natively, `yuyin-audio/stretch.rs` time-stretches PCM.
 - Pipeline: segment N+1 is queued while segment N is being encoded and written. The per-stream bounded channel holds a small number of PCM chunks; when full, the worker blocks on that stream only.
-- Opus: 24 kHz mono encoded in fixed frames (frame size is set in `yuyin-audio`; Ogg pages are flushed per frame group so the client can decode incrementally). PCM is signed 16-bit little-endian at 24 kHz. WAV carries a streaming header with an unknown length (maximum-size data field) because the length is not known up front.
+- Opus: 24 kHz mono, 20 ms frames (480 samples), default 32 kbps (`OpusOptions`), `Application::Audio`, VBR. The container is Ogg Opus per RFC 7845: page 1 is `OpusHead` (version 1, mono, pre-skip from the encoder lookahead on the 48 kHz clock, input rate 24000, mapping family 0), page 2 is `OpusTags` (vendor `yuyin`, no comments), then audio pages. Granule positions use the 48 kHz clock: each frame adds 960, the first audio page starts at pre-skip, and the final page (EOS) is set to pre-skip plus twice the number of input samples, so a decoder trims the zero padding exactly. Pages carry at most 5 frames (100 ms of audio), and every `push` flushes all completed frames, so a player can start on the first page; at most one partial frame (under 20 ms) is ever withheld. The encoder implements the `StreamEncoder` trait in `yuyin-audio/src/encoder.rs`, shared with PCM and WAV. Linking is recorded in ADR-020. PCM is signed 16-bit little-endian at 24 kHz. WAV carries a streaming header with an unknown length (maximum-size data field) because the length is not known up front.
 - WebSocket: `text` messages accumulate in a buffer; synthesis starts at a clause boundary, on `flush`, or on `end`. A partial clause stays buffered until one of these.
 - Cancellation: client disconnect cancels the `CancellationToken`; engines stop at the next chunk and the stream is settled with delivered characters only.
 - Chunk and frame sizes are tuning parameters recorded with the benchmark results, not constants in this document.
@@ -694,7 +700,7 @@ Server to client:
 | Message | Fields |
 |---|---|
 | `started` | `{ "type": "started", "request_id": string, "sample_rate": 24000 }` |
-| binary frame | Audio in the requested format |
+| binary frame | Audio in the requested format. For `opus`, each binary frame is one or more complete Ogg pages (the first binary frame begins with the `OpusHead` and `OpusTags` pages), never a partial page, and the concatenation of all binary frames in order is a valid Ogg Opus file. Clients may feed frames to a decoder as they arrive. There is no separate `opus_raw` format: `format` stays `opus`, `pcm`, or `wav` |
 | `segment` | `{ "type": "segment", "chars": integer, "ttfa_ms": integer }` |
 | `done` | `{ "type": "done", "chars_billed": integer }` |
 | `error` | `{ "type": "error", "code": string, "message": string, "retry_after": integer }` (`retry_after` in seconds, present for `rate_limited` and `at_capacity`) |
@@ -1485,8 +1491,8 @@ Toolchain: Rust 1.100.0, pinned in `rust-toolchain.toml` (stable on 2026-11-13).
 | `redis` | current stable, features `tokio-comp`, `script`, `connection-manager` | |
 | `ort` | `2` | only if ADR-015 selects direct `ort` |
 | `sherpa-onnx` bindings | current stable | only if ADR-015 selects it |
-| `audiopus` or `opus` | current stable | libopus bindings; check licence and static linking (ADR-020) |
-| `ogg` | current stable | |
+| `opus` | `0.4` | libopus bindings, bundled static build (ADR-020, accepted) |
+| `ogg` | `0.9` | dev-dependency only (test reader); the muxer is in-tree (ADR-020) |
 | `rubato` | current stable | resampling, if needed |
 | `unicode-normalization` | `0.1` | |
 | `unicode-segmentation` | `1` | |
