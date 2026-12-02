@@ -155,6 +155,7 @@ Format: context, decision, consequences, status. Entries ADR-001 to ADR-014 reco
 - Context: API calls must authenticate in microseconds without a third-party round trip.
 - Decision: Yuyin API keys, hashed at rest, verified in the gateway. Human auth is never in the synthesis hot path.
 - Consequences: Key lifecycle (create, revoke, cache invalidation) is our code. Revocation propagates through the Valkey key cache.
+- Dev key shim (S3-T14): `YUYIN_DEV_API_KEY` is accepted only when `YUYIN_ENV=dev` and only in a build with the `dev-key` cargo feature of `yuyin-gateway`. The feature is off by default, so release and image builds compile the path out and reject the key. `make test` and `make lint` also run the gateway with the feature on so both paths are tested; `scripts/dev.sh` builds with it. Handlers call `auth::require_auth` (axum middleware) or `auth::authenticate`.
 - Status: Accepted.
 
 ### ADR-006 Database (D6)
