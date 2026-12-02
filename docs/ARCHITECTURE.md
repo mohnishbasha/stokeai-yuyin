@@ -574,6 +574,16 @@ Draining:
 - If streams remain at the drain deadline, they are terminated, settled for delivered segments only, and counted in `yuyin_drain_cut_streams_total` (target zero).
 - Rolling updates use `maxUnavailable: 0`, `maxSurge: 25%`.
 
+Implementation (`crates/yuyin-gateway/src/drain.rs`, S3-T10):
+
+- `Drain` is a shared handle (draining flag, cut signal, cut counter) owned by `Admission` and cloned into `AppState`, so the flag that stops admission is the flag `/readyz` reads. `Drain::cut_streams()` is the counter behind `yuyin_drain_cut_streams_total`; the metrics endpoint (S3-T12) only has to read it.
+- `serve` runs the whole drain inside the future passed to axum's `with_graceful_shutdown`. Axum stops accepting connections as soon as that future resolves, so draining there would hide the 503 from probes and give late clients a connection error. It also cannot see upgraded WebSockets. The drain therefore counts admission slots (`Admission::snapshot().active`), which every REST and WebSocket stream holds until it has fully ended.
+- While draining, the listener stays open. `/readyz` answers 503 `draining` and `/healthz` stays 200. `POST /v1/speech` and the WebSocket upgrade are refused before any audio or upgrade with 503 `at_capacity` and `Retry-After`, counted as `RejectReason::Draining` (label `draining`). The `yuyin-gateway healthcheck` command probes `/readyz`, so it exits non-zero while draining.
+- The wait polls every 25 ms and returns as soon as no slot is held. `YUYIN_DRAIN_TIMEOUT_SECS` is a positive integer; unset means 5 in dev and 120 elsewhere.
+- At the deadline each remaining stream is cut: a REST stream is settled as aborted (billed for delivered segments only) and its connection is aborted without trailers, and a WebSocket stream is settled the same way and closed with code 1012 `draining`. The count is added to the counter, then the drain waits up to 5 s for the slots to clear.
+- Log lines (stdout, no request text): `draining: readiness is now 503 ...` with `streams` and `timeout_secs`, `drain complete`, and at the deadline `drain timeout reached, cutting streams still active` with `streams`, followed by `drain ended with streams cut`. After the drain, open connections get 5 s to close before the process exits 0.
+- Not in this task: the ledger flush before exit (DR-07, needs the batcher), the Helm `terminationGracePeriodSeconds` and `preStop` (DR-09, DR-10) and the kind smoke (DR-11).
+
 Autoscaling: fleet utilisation `yuyin_active_streams / yuyin_capacity_streams` drives the HPA with a target of 0.6 (`autoscaling.targetStreamUtilization`), min 2 and max 20 replicas by default, with a 300 s scale-down stabilisation window.
 
 ---

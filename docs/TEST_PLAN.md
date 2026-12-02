@@ -720,20 +720,25 @@ Corpus growth plan (NFR-011): each Sprint 1 class task adds its rows (S1-T03 to 
 
 | ID | Test name | Type | Given / When / Then | Spec ref | Sprint | Status |
 |---|---|---|---|---|---|---|
-| DR-01 | it_drain_sigterm_flips_readyz_to_503 | Integration | Given a running node, when SIGTERM is received, then `/readyz` returns 503 | NFR-004, ARCH admission | S3 | ⚠️ Deferred |
-| DR-02 | it_drain_new_requests_rejected_after_sigterm_zero_audio | Integration | Given SIGTERM received, when a new request arrives, then it is rejected with no audio | NFR-004 | S3 | ⚠️ Deferred |
-| DR-03 | it_drain_never_weaken_in_progress_stream_completes | Integration | NEVER-WEAKEN. Given a 60 s stream in flight, when SIGTERM arrives, then the stream finishes with every segment delivered | NFR-004 | S3 | ⚠️ Deferred |
-| DR-04 | it_drain_waits_up_to_120s_for_active_streams | Integration | Given active streams, when SIGTERM arrives, then the process waits up to 120 s (scaled clock in CI) and exits as soon as streams end | NFR-004 | S3 | ⚠️ Deferred |
-| DR-05 | it_drain_exit_zero_after_all_streams_complete | Integration | Given all streams complete during drain, when the last ends, then the process exits 0 | NFR-004 | S3 | ⚠️ Deferred |
-| DR-06 | it_drain_timeout_exceeded_logs_streams_still_active | Integration | Given streams outlasting the drain timeout, when it elapses, then the event is logged with count and the behaviour matches ARCHITECTURE | NFR-004 | S3 | ⚠️ Deferred |
+| DR-01 | it_drain_sigterm_flips_readyz_to_503 | Integration | Given a running node, when SIGTERM is received, then `/readyz` returns 503 | NFR-004, ARCH admission | S3 | ✅ Automated |
+| DR-02 | it_drain_new_requests_rejected_after_sigterm_zero_audio | Integration | Given SIGTERM received, when a new request arrives, then it is rejected with no audio | NFR-004 | S3 | ✅ Automated |
+| DR-03 | it_drain_never_weaken_in_progress_stream_completes | Integration | NEVER-WEAKEN. Given a 60 s stream in flight, when SIGTERM arrives, then the stream finishes with every segment delivered | NFR-004 | S3 | ✅ Automated |
+| DR-04 | it_drain_waits_up_to_120s_for_active_streams | Integration | Given active streams, when SIGTERM arrives, then the process waits up to 120 s (scaled clock in CI) and exits as soon as streams end | NFR-004 | S3 | ✅ Automated |
+| DR-05 | it_drain_exit_zero_after_all_streams_complete | Integration | Given all streams complete during drain, when the last ends, then the process exits 0 | NFR-004 | S3 | ✅ Automated |
+| DR-06 | it_drain_timeout_exceeded_logs_streams_still_active | Integration | Given streams outlasting the drain timeout, when it elapses, then the event is logged with count and the behaviour matches ARCHITECTURE | NFR-004 | S3 | ✅ Automated |
 | DR-07 | it_drain_ledger_flushed_before_exit | Integration | Given pending ledger events, when draining, then the batcher flushes before the process exits | NFR-006 | S3 | ⚠️ Deferred |
-| DR-08 | it_drain_websocket_stream_completes_during_drain | Integration | Given an open WebSocket stream, when drain begins, then it completes through `done` | NFR-004, FR-002 | S3 | ⚠️ Deferred |
+| DR-08 | it_drain_websocket_stream_completes_during_drain | Integration | Given an open WebSocket stream, when drain begins, then it completes through `done` | NFR-004, FR-002 | S3 | ✅ Automated |
 | DR-09 | it_drain_helm_termination_grace_150_and_prestop_present | Integration | Given the chart, when rendered, then `terminationGracePeriodSeconds` is 150 and a `preStop` hook exists | NFR-004 | S3 | ⚠️ Deferred |
 | DR-10 | it_drain_helm_rolling_update_max_unavailable_0 | Integration | Given the chart, when rendered, then rolling update has `maxUnavailable: 0` | NFR-004 | S6 | ⚠️ Deferred |
 | DR-11 | smoke_drain_rolling_restart_during_60s_stream_completes | Smoke | Given a 60 s stream on kind, when a rolling upgrade runs, then the stream completes | NFR-004 | S3 | ⚠️ Deferred |
 | DR-12 | it_drain_scale_in_never_cuts_active_stream | Integration | NEVER-WEAKEN. Given scale-in or HPA down, when a node is removed, then its active streams finish first | NFR-004 | S6 | ⚠️ Deferred |
 | DR-13 | it_drain_node_kill_under_load_ledger_reconciles | Integration | Given a node killed during load (an unplanned loss, not a drain), when settled, then reservations release and reconciliation is zero | NFR-004, NFR-006 | S6 | ⚠️ Deferred |
-| DR-14 | it_drain_probe_exit_healthcheck_command_exit_code | Integration | Given `yuyin-gateway healthcheck`, when ready and when draining, then exit 0 then non-zero | NFR-004 | S3 | ⚠️ Deferred |
+| DR-14 | it_drain_probe_exit_healthcheck_command_exit_code | Integration | Given `yuyin-gateway healthcheck`, when ready and when draining, then exit 0 then non-zero | NFR-004 | S3 | ✅ Automated |
+| DR-15 | integration_gateway_drain_sigtermduring20streams_allcomplete | Integration | NEVER-WEAKEN. Given the gateway process with 20 streams held open, when it receives a real SIGTERM, then all 20 streams complete with every segment delivered (billed characters trailer equals the reserved characters), the process stays up until the last one ends, and it exits 0 well before the drain timeout (`tests/integration/drain.rs`, S3-T10) | NFR-004, SPRINT_PLAN S3-T10 | S3 | ✅ Automated |
+| DR-16 | integration_gateway_drain_newrequest_refused | Integration | NEVER-WEAKEN. Given SIGTERM during an active stream, when a new `POST /v1/speech` or WebSocket upgrade arrives while the listener is still open, then it is refused with 503 `at_capacity` and `Retry-After`, with no audio bytes and no upgrade, and the held stream still completes | NFR-004, ARCH admission | S3 | ✅ Automated |
+| DR-17 | integration_gateway_drain_readyz_returns503 | Integration | Given SIGTERM during an active stream, when `/readyz` is requested, then it answers 503 while `/healthz` stays 200, and it answered 200 before SIGTERM | NFR-004 | S3 | ✅ Automated |
+| DR-18 | it_drain_timeout_cuts_streams_counts_and_settles_delivered | Integration | Given a stream still active at the drain deadline, when the deadline passes, then the stream is terminated without a clean end, it is settled for the segments delivered only, `yuyin_drain_cut_streams_total` (the `Drain::cut_streams` accessor) counts it, and the process exits 0 | NFR-004, ARCH section 8 | S3 | ✅ Automated |
+| DR-19 | unit_gateway_drain_wait_exitsatonce_whenidle_cutsatdeadline | Unit | Given a drain with a scaled clock, when streams end before the deadline the wait returns at once with no cut, and when they outlast it the wait cuts them once and reports the count | NFR-004 | S3 | ✅ Automated |
 
 ### 6.13 Console flows
 

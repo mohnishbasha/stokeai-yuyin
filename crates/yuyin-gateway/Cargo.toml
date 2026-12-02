@@ -35,12 +35,19 @@ futures-util = { version = "0.3.34", default-features = false, features = ["sink
 http-body-util.workspace = true
 serde-saphyr = { version = "2.2.0", default-features = false, features = ["deserialize"] }
 tower.workspace = true
+tokio = { workspace = true, features = ["test-util"] }
 tokio-tungstenite = { version = "0.29.0", default-features = false, features = ["handshake"] }
 
 # Integration tests live under tests/integration/, one target per file.
 [[test]]
 name = "pipeline"
 path = "tests/integration/pipeline.rs"
+
+# Drain tests start the real binary and send it SIGTERM. They need the dev key shim to
+# authenticate, so the file compiles to nothing without the `dev-key` feature.
+[[test]]
+name = "drain"
+path = "tests/integration/drain.rs"
 
 [lints]
 workspace = true
