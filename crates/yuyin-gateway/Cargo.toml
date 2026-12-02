@@ -42,5 +42,12 @@ tokio-tungstenite = { version = "0.29.0", default-features = false, features = [
 name = "pipeline"
 path = "tests/integration/pipeline.rs"
 
+# Listening sheet generator (S3-T15), driven by scripts/listening-sheet.sh. Its unit tests run
+# with `cargo test --example listening_sheet`, so `test = true`.
+[[example]]
+name = "listening_sheet"
+path = "examples/listening_sheet.rs"
+test = true
+
 [lints]
 workspace = true

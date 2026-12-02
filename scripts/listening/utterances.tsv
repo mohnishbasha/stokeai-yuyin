@@ -1,0 +1,41 @@
+id	language	category	text
+hi-01	hi	money	आपके बचत खाते में तीन लाख बारह हज़ार पाँच सौ रुपये जमा किए गए हैं।
+hi-02	hi	money	इस महीने की किराये की रकम अठारह हज़ार पाँच सौ पचास रुपये है।
+hi-03	hi	datetime	आपकी मुलाकात बाईस अक्टूबर को दोपहर साढ़े तीन बजे तय हुई है।
+hi-04	hi	datetime	परीक्षा का परिणाम चौदह जनवरी दो हज़ार सत्ताईस को घोषित होगा।
+hi-05	hi	otp	आपका वन टाइम पासवर्ड 4 8 2 9 1 6 है, इसे किसी को न बताएँ।
+hi-06	hi	otp	कृपया 98765 43210 पर संपर्क करें।
+hi-07	hi	name	श्रीमती सुनीता वर्मा जयपुर से बेंगलुरु की उड़ान में बैठ चुकी हैं।
+hi-08	hi	name	हमारी शाखा कोझिकोड में गांधी रोड पर राजेश नायर के पास है।
+hi-09	hi	codeswitch	कृपया अपना ऐप अपडेट करें और फिर से लॉगिन करें।
+hi-10	hi	codeswitch	आपका ऑर्डर कल सुबह तक डिलीवर हो जाएगा, ट्रैकिंग लिंक मैसेज में है।
+hinglish-01	hinglish	money	Aapke account se dus lakh paanch hazaar rupaye ka transfer ho gaya hai.
+hinglish-02	hinglish	money	Is plan ki monthly fees sirf ₹1,499 hai, GST alag se lagega.
+hinglish-03	hinglish	datetime	Meeting 7 March ko subah 10:30 baje rakhi gayi hai.
+hinglish-04	hinglish	datetime	Aapki flight kal raat 11:45 pm par Mumbai se nikalegi.
+hinglish-05	hinglish	otp	Aapka OTP 5 1 7 3 0 2 hai, ye 10 minute tak valid rahega.
+hinglish-06	hinglish	otp	Helpline number 1800 123 4567 par call karke apna PIN reset karein.
+hinglish-07	hinglish	name	Priya aur Anand ne Udaipur ke City Palace mein photos li.
+hinglish-08	hinglish	name	Hum Pune ke Koregaon Park wale cafe mein Mr. Deshmukh se milenge.
+hinglish-09	hinglish	codeswitch	Please apna profile complete kar lijiye, phir settings mein notifications on kar dijiye.
+hinglish-10	hinglish	codeswitch	Yeh offer sirf weekend tak hai, toh jaldi se checkout karke payment kar do.
+en-IN-01	en-IN	money	A sum of rupees two lakh forty thousand has been credited to your account.
+en-IN-02	en-IN	money	The annual fee is Rs. 1,25,000, payable in two equal instalments.
+en-IN-03	en-IN	datetime	Your appointment is on 18 August 2026 at 4:15 pm.
+en-IN-04	en-IN	datetime	The train departs at 6:50 in the morning on the third of November.
+en-IN-05	en-IN	otp	Your verification code is 3 9 0 4 7 2. Please do not share it.
+en-IN-06	en-IN	otp	Call us on 98200 11223 and quote reference number AB 4471.
+en-IN-07	en-IN	name	Dr. Lakshmi Iyer will visit Thiruvananthapuram on Tuesday.
+en-IN-08	en-IN	name	The parcel was sent from Chandigarh to Visakhapatnam by Mr. Sandeep Chopra.
+en-IN-09	en-IN	codeswitch	Kindly keep your Aadhaar and PAN handy; the executive will call you shortly.
+en-IN-10	en-IN	codeswitch	We are celebrating Diwali with a special discount on every order.
+en-US-01	en-US	money	Your balance is $1,284.56 after a deposit of $350.00.
+en-US-02	en-US	money	The monthly subscription costs $12.99, billed on the first of each month.
+en-US-03	en-US	datetime	Your reservation is on March 3rd at 7:30 p.m.
+en-US-04	en-US	datetime	The store opens at 9 a.m. and closes at 8:45 p.m. on Sundays.
+en-US-05	en-US	otp	Your security code is 6 2 0 8 4 1. It expires in five minutes.
+en-US-06	en-US	otp	Please call 415 555 0134 and enter extension 2 7 9.
+en-US-07	en-US	name	Katherine Nguyen moved from Albuquerque to Des Moines last spring.
+en-US-08	en-US	name	We will meet Mr. Okonkwo at the Worcester station near Tchaikovsky Street.
+en-US-09	en-US	loanword	The barista served a croissant, an espresso and some jalapeno nachos.
+en-US-10	en-US	loanword	Her niece Siobhan studied in Leicester before moving to Phoenix.
