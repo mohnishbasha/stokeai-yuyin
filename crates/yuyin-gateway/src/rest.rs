@@ -23,6 +23,7 @@ use yuyin_text::{Lang, LanguageHint, NormaliseOptions, TextError};
 use crate::admission::Admission;
 use crate::auth::{self, KeyVerifier};
 use crate::errors::{ApiError, ErrorCode};
+use crate::metrics::Metrics;
 use crate::ratelimit::{self, RateLimiter};
 use crate::speech::{self, AllowAll, SpeechPolicy};
 use crate::voices;
@@ -60,6 +61,10 @@ pub struct AppState {
     pub max_text_chars: usize,
     /// Limits and timeouts of `GET /v1/speech/stream` (S3-T08).
     pub ws: WsLimits,
+    /// Prometheus registry of this gateway (S3-T12).
+    pub metrics: Metrics,
+    /// Log request text at debug level (`YUYIN_DEBUG_LOG_TEXT`, never in prod).
+    pub debug_log_text: bool,
 }
 
 impl AppState {
@@ -88,7 +93,25 @@ impl AppState {
             allow_dev_voices: false,
             max_text_chars: yuyin_text::DEFAULT_MAX_CHARS,
             ws: WsLimits::default(),
+            metrics: Metrics::new(),
+            debug_log_text: false,
         }
+    }
+
+    /// Logs request text at debug level. Only for dev and stage.
+    #[must_use]
+    pub fn with_debug_log_text(mut self, enabled: bool) -> Self {
+        self.debug_log_text = enabled;
+        self
+    }
+
+    /// The metrics text exposition, with the gauges read now.
+    #[must_use]
+    pub fn render_metrics(&self) -> String {
+        self.metrics.render(
+            self.admission.as_ref(),
+            self.pipeline.as_ref().map(Pipeline::queue_depth),
+        )
     }
 
     /// Serves speech through `pipeline`.

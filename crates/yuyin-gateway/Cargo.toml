@@ -18,6 +18,11 @@ anyhow.workspace = true
 axum.workspace = true
 clap.workspace = true
 http-body = "1.0.1"
+metrics = "0.25.1"
+metrics-exporter-prometheus = { version = "0.19.0", default-features = false }
+opentelemetry = { version = "0.33.1", default-features = false, features = ["trace"] }
+opentelemetry-otlp = { version = "0.33.1", default-features = false, features = ["http-proto", "reqwest-blocking-client", "trace"] }
+opentelemetry_sdk = { version = "0.33.1", default-features = false, features = ["trace"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 subtle = "2.6.1"
@@ -25,6 +30,7 @@ thiserror.workspace = true
 tokio.workspace = true
 toml = "1.2.3"
 tracing.workspace = true
+tracing-opentelemetry = { version = "0.34.0", default-features = false }
 tracing-subscriber.workspace = true
 yuyin-audio = { version = "0.1.0", path = "../yuyin-audio" }
 yuyin-engine = { version = "0.1.0", path = "../yuyin-engine" }
@@ -36,6 +42,7 @@ http-body-util.workspace = true
 serde-saphyr = { version = "2.2.0", default-features = false, features = ["deserialize"] }
 tower.workspace = true
 tokio-tungstenite = { version = "0.29.0", default-features = false, features = ["handshake"] }
+opentelemetry_sdk = { version = "0.33.1", default-features = false, features = ["trace", "testing"] }
 
 # Integration tests live under tests/integration/, one target per file.
 [[test]]

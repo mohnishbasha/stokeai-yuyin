@@ -30,6 +30,12 @@ pub const DEFAULT_MAX_TEXT_CHARS: usize = yuyin_text::DEFAULT_MAX_CHARS;
 /// Default capacity file (`YUYIN_CAPACITY_FILE`). Written by the benchmark harness only.
 pub const DEFAULT_CAPACITY_FILE: &str = "config/capacity.toml";
 
+/// Default bind address of the internal metrics listener (`YUYIN_METRICS_BIND`).
+pub const DEFAULT_METRICS_BIND: &str = "127.0.0.1:9090";
+
+/// `YUYIN_ENV` value of the staging environment.
+pub const ENVIRONMENT_STAGE: &str = "stage";
+
 /// Synthesis engine selected by `YUYIN_ENGINE` (ARCHITECTURE section 18).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
 pub enum EngineKind {
@@ -77,6 +83,23 @@ pub struct ServeConfig {
     /// measured value, or 8 in dev (ARCHITECTURE section 18).
     #[arg(long, env = "YUYIN_CAPACITY_STREAMS")]
     pub capacity_streams: Option<String>,
+    /// Address of the internal metrics listener (`/metrics`). Never the public API address.
+    #[arg(long, env = "YUYIN_METRICS_BIND", default_value = DEFAULT_METRICS_BIND)]
+    pub metrics_bind: SocketAddr,
+    /// OTLP/HTTP endpoint that receives traces. Unset exports nothing.
+    #[arg(long, env = "YUYIN_OTLP_ENDPOINT")]
+    pub otlp_endpoint: Option<String>,
+    /// Log request text at debug level. Refused unless `YUYIN_ENV` is `dev` or `stage`.
+    #[arg(long, env = "YUYIN_DEBUG_LOG_TEXT", default_value_t = false, action = clap::ArgAction::Set)]
+    pub debug_log_text: bool,
+}
+
+/// A setting that the deployment profile does not allow.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum ConfigError {
+    /// `YUYIN_DEBUG_LOG_TEXT=true` outside dev and stage.
+    #[error("YUYIN_DEBUG_LOG_TEXT=true is refused unless YUYIN_ENV is dev or stage")]
+    DebugLogTextRefused,
 }
 
 impl ServeConfig {
@@ -84,6 +107,18 @@ impl ServeConfig {
     #[must_use]
     pub fn is_dev(&self) -> bool {
         self.environment.as_deref() == Some(ENVIRONMENT_DEV)
+    }
+
+    /// Rejects settings the profile does not allow. Fails closed: an unset or unknown
+    /// `YUYIN_ENV` is treated like prod.
+    ///
+    /// # Errors
+    ///
+    /// [`ConfigError::DebugLogTextRefused`] when `YUYIN_DEBUG_LOG_TEXT=true` outside dev and
+    /// stage.
+    pub fn validate(&self) -> Result<(), ConfigError> {
+        // Red commit: the profile check arrives with the implementation.
+        Ok(())
     }
 
     /// The engine to run: the configured one, else `fake` in dev and `onnx` elsewhere.
@@ -142,6 +177,39 @@ mod tests {
         let explicit = cfg(&["--environment", "dev", "--worker-threads", "3"]).pool_config();
         assert_eq!(explicit.map(|c| c.workers.get()).ok(), Some(3));
         assert!(cfg(&["--worker-threads", "zero"]).pool_config().is_err());
+    }
+
+    #[test]
+    fn unit_gateway_config_debuglogtext_prodprofile_refused() {
+        let prod = cfg(&["--environment", "prod", "--debug-log-text", "true"]);
+        assert_eq!(prod.validate(), Err(ConfigError::DebugLogTextRefused));
+        // Fail closed: no profile and an unknown profile are treated like prod.
+        assert!(cfg(&["--debug-log-text", "true"]).validate().is_err());
+        assert!(cfg(&["--environment", "qa", "--debug-log-text", "true"])
+            .validate()
+            .is_err());
+        for env in ["dev", "stage"] {
+            assert!(cfg(&["--environment", env, "--debug-log-text", "true"])
+                .validate()
+                .is_ok());
+        }
+    }
+
+    #[test]
+    fn unit_gateway_config_debuglogtext_defaultoff_validinprod() {
+        let prod = cfg(&["--environment", "prod"]);
+        assert!(!prod.debug_log_text);
+        assert!(prod.validate().is_ok());
+        let explicit_off = cfg(&["--environment", "prod", "--debug-log-text", "false"]);
+        assert!(explicit_off.validate().is_ok());
+    }
+
+    #[test]
+    fn unit_gateway_config_metricsbind_defaultsinternal() {
+        let config = cfg(&[]);
+        assert_eq!(config.metrics_bind.to_string(), DEFAULT_METRICS_BIND);
+        assert_ne!(config.metrics_bind, config.bind);
+        assert!(config.metrics_bind.ip().is_loopback());
     }
 
     #[test]

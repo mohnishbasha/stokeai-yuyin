@@ -12,10 +12,13 @@ mod drain;
 mod errors;
 mod metrics;
 #[cfg(test)]
+mod observability_tests;
+#[cfg(test)]
 mod openapi_contract;
 mod ratelimit;
 mod rest;
 mod speech;
+mod telemetry;
 mod usage;
 mod voices;
 mod ws;
