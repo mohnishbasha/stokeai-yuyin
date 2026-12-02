@@ -686,9 +686,9 @@ Priority convention: p0 means the task is directly required by the sprint gate; 
 - **Spec references:** PRD FR-013; ARCHITECTURE "Pace control"
 - **Description:** Prefer the model's native duration or length-scale control. Where the model has none, use a pitch-preserving time-stretch (WSOLA) in `yuyin-audio`. Range 0.5 to 2.0, clamped and validated.
 - **Acceptance criteria:**
-  - [ ] Measured output duration is within 5% of `baseline / pace` across the range
-  - [ ] Pitch shift is under 1% (measured on a test tone path for the time-stretch implementation)
-  - [ ] Out-of-range pace is clamped or rejected per the contract
+  - [x] Measured output duration is within 5% of `baseline / pace` across the range
+  - [x] Pitch shift is under 1% (measured on a test tone path for the time-stretch implementation)
+  - [x] Out-of-range pace is clamped or rejected per the contract
 - **Test scenarios to add:** unit_audio_pace_range_durationwithin5pct, unit_audio_wsola_testtone_pitchshiftunder1pct, unit_audio_pace_outofrange_validatedperspec
 
 ### S3-T07: REST endpoint `POST /v1/speech`

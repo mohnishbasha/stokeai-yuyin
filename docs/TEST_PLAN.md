@@ -495,6 +495,10 @@ Corpus growth plan (NFR-011): each Sprint 1 class task adds its rows (S1-T03 to 
 | AU-11 | prop_audio_encode_never_panics_on_arbitrary_samples | Property | Given arbitrary f32 including NaN and inf, when encoded, then no panic and output is valid | FR-014 | S3 | ⚠️ Deferred |
 | AU-12 | unit_audio_opus_chunk_boundaries_no_click_discontinuity | Unit | Given segment joins, when encoded, then there is no discontinuity above a threshold at joins | FR-014 | S3 | ⚠️ Deferred |
 | AU-13 | contract_audio_content_type_per_format | Contract | Given each format, when the response is built, then Content-Type is `audio/ogg; codecs=opus`, `audio/pcm;rate=24000`, or `audio/wav` | FR-014, ARCH API | S3 | ⚠️ Deferred |
+| AU-PACE-01 | unit_audio_pace_range_durationwithin5pct | Unit | Given paces 0.5 to 2.0 in steps of 0.1 (including 0.5, 0.75, 1.0, 1.5, 2.0), when a voiced signal is time-stretched, then output length is within 5% of input / pace | FR-013 AC-1, AC-2 | S3 | ✅ Automated |
+| AU-PACE-02 | unit_audio_wsola_testtone_pitchshiftunder1pct | Unit | Given a 220 Hz tone, when stretched at 0.5 to 2.0, then the zero-crossing frequency shift is under 1% | FR-013 AC-4 | S3 | ✅ Automated |
+| AU-PACE-03 | unit_audio_pace_outofrange_validatedperspec | Unit | Given pace 0.4, 2.5, NaN or infinity, when validated with `Pace::new`, then it is rejected (the gateway maps this to 400 `invalid_request`); `Pace::clamped` is internal only | FR-013 AC-3 | S3 | ✅ Automated |
+| AU-PACE-04 | unit_audio_wsola_chunked_equals_oneshot_and_bounded | Unit | Given PCM fed in small chunks, when stretched, then output equals the one-shot result and the internal buffer stays bounded | FR-013, ARCH pipeline | S3 | ✅ Automated |
 
 ### 6.7 REST endpoint
 
