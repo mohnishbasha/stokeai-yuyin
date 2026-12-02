@@ -273,29 +273,29 @@ fn spawn_worker(inner: &Arc<Inner>, index: usize) -> Result<JoinHandle<()>, Pool
     inner.live.fetch_add(1, Ordering::AcqRel);
     thread::Builder::new()
         .name(format!("{WORKER_THREAD_PREFIX}{index}"))
-        .spawn(move || worker_main(worker_inner, index))
+        .spawn(move || worker_main(&worker_inner, index))
         .map_err(|e| {
             inner.live.fetch_sub(1, Ordering::AcqRel);
             PoolError::Spawn(e.to_string())
         })
 }
 
-fn worker_main(inner: Arc<Inner>, index: usize) {
+fn worker_main(inner: &Arc<Inner>, index: usize) {
     let pinned = inner.config.pin_cores && inner.pin(index);
     if pinned {
         inner.pinned.fetch_add(1, Ordering::AcqRel);
     }
     let guard = LiveGuard {
-        inner: Arc::clone(&inner),
+        inner: Arc::clone(inner),
         pinned,
     };
     while let Some(job) = inner.next_job() {
-        if run_job(&inner, job) {
+        if run_job(inner, job) {
             inner.panics.fetch_add(1, Ordering::AcqRel);
             tracing::error!(worker = index, "worker panicked; replacing it");
             // Leave the live count before the replacement joins it.
             drop(guard);
-            replace_worker(&inner, index);
+            replace_worker(inner, index);
             return;
         }
     }
@@ -592,9 +592,7 @@ mod tests {
                 .lock()
                 .unwrap()
                 .push(thread::current().name().unwrap_or("").to_owned());
-            if segment.text.contains("kaboom") {
-                panic!("probe engine panic");
-            }
+            assert!(!segment.text.contains("kaboom"), "probe engine panic");
             self.fake.synthesise(segment, voice, opts, cancel, sink)
         }
         fn warmup(&self) -> Result<Duration, EngineError> {

@@ -339,7 +339,7 @@ impl Shared {
 
     /// Runs on the worker thread when a segment's job ends.
     fn on_done(self: &Arc<Self>, index: usize, char_span: Range<usize>, outcome: JobOutcome) {
-        let stats = match outcome {
+        let produced = match outcome {
             JobOutcome::Finished(stats) => stats,
             JobOutcome::Cancelled | JobOutcome::Failed(EngineError::SinkClosed) => {
                 return self.lock().fail(StreamError::Cancelled);
@@ -354,7 +354,7 @@ impl Shared {
                 segment: index,
                 chars: char_span.len(),
                 char_span,
-                stats,
+                stats: produced,
             })
             .is_ok()
         });
