@@ -57,7 +57,9 @@ No candidate emits audio inside a segment. All were measured with `Chunked insid
 
 Source: [results/docker-arm64-4cpu/report.md](../../bench/engine-bakeoff/results/docker-arm64-4cpu/report.md) and `results.json` in the same directory. Host: `linux/arm64` Docker container limited to 4 CPUs on a 10-core Apple silicon Mac, sherpa-onnx 1.13.8, median of 3 runs, measured 2026-11-14. TTFA is for one 59-character segment, warm. RTF is over the three-sentence corpus per language. Peak RSS is per process with one model loaded.
 
-**x86 (4 vCPU): NOT MEASURED.** No x86 instance is available until owner item O4 (AWS account) is done. The acceptance criterion "all recorded measurements on x86 and ARM" is therefore not met, and no x86 number is given. The ARM numbers come from a laptop container, so they compare candidates and are not capacity figures.
+**x86 (4 vCPU): measured** on a GitHub-hosted `ubuntu-24.04` runner, in the `engine-bakeoff` workflow ([run 46820759826](https://github.com/mohnishbasha/stokeai-yuyin/actions/runs/46820759826), `.github/workflows/engine-bakeoff.yml`). The runner reported `AMD EPYC 7763 64-Core Processor`, 4 vCPUs (`nproc` 4), and the harness reports `x86_64`, cgroup CPU limit 4, `os.cpu_count` 4. The harness ran in the same `linux/amd64` container shape as the ARM run (`run-docker.sh amd64`, `--cpus 4`), natively on x86 and not under emulation. sherpa-onnx 1.13.8, median of 3 runs, measured 2026-12-02. Model files were verified against `models.sha256` (`checksums ok`). Full rows (including the `en-IN` stand-in rows) are in [results/gha-ubuntu-x86-4vcpu/report.md](../../bench/engine-bakeoff/results/gha-ubuntu-x86-4vcpu/report.md) and `results.json`, committed exactly as the workflow produced them. The tables below are the same subset of rows as the ARM tables.
+
+A shared hosted runner is still not a capacity instance. Both host sets compare candidates and show shape, and neither is a capacity figure for the production node type.
 
 Targets for reference (not claims): NFR-001 TTFA p50 <= 60 ms; NFR-002 RTF <= 0.25 on one core.
 
@@ -91,11 +93,43 @@ Four threads (single-stream latency on a 4 vCPU node):
 | piper-hi_IN-priyamvada-medium | hi_IN-priyamvada-medium | hi | 0.43 | 157 | 0.0347 | 387 |
 | piper-hi_IN-rohan-medium | hi_IN-rohan-medium | hi | 0.57 | 285 | 0.0627 | 360 |
 
+x86, one thread (AMD EPYC 7763, 4 vCPU runner):
+
+| Candidate | Voice | Lang | Load s | TTFA ms | RTF | Peak RSS MiB |
+|---|---|---|---|---|---|---|
+| kokoro-v1.0-fp32 | hf_alpha | hi | 1.36 | 4165 | 0.879 | 848 |
+| kokoro-v1.0-fp32 | af_heart | en-US | 1.36 | 2918 | 0.9007 | 685 |
+| kokoro-v1.0-int8 | hf_alpha | hi | 1.22 | 6616 | 1.411 | 677 |
+| kokoro-v1.0-int8 | af_heart | en-US | 1.22 | 4578 | 1.4303 | 502 |
+| piper-hi_IN-rohan-medium | hi_IN-rohan-medium | hi | 0.80 | 488 | 0.112 | 363 |
+| piper-hi_IN-pratham-medium | hi_IN-pratham-medium | hi | 0.82 | 396 | 0.1058 | 342 |
+| piper-hi_IN-priyamvada-medium | hi_IN-priyamvada-medium | hi | 0.84 | 470 | 0.1006 | 412 |
+| piper-en_US-lessac-medium | en_US-lessac-medium | en-US | 0.78 | 327 | 0.1031 | 329 |
+| piper-en_US-ljspeech-medium | en_US-ljspeech-medium | en-US | 1.23 | 372 | 0.1047 | 353 |
+| matcha-icefall-en_US-ljspeech | matcha-ljspeech | en-US | 1.48 | 355 | 0.0887 | 264 |
+
+x86, four threads:
+
+| Candidate | Voice | Lang | Load s | TTFA ms | RTF | Peak RSS MiB |
+|---|---|---|---|---|---|---|
+| kokoro-v1.0-fp32 | hf_alpha | hi | 1.40 | 2417 | 0.4921 | 844 |
+| kokoro-v1.0-fp32 | af_heart | en-US | 1.40 | 1663 | 0.5097 | 686 |
+| kokoro-v1.0-int8 | hf_alpha | hi | 1.24 | 6103 | 1.2528 | 678 |
+| kokoro-v1.0-int8 | af_heart | en-US | 1.27 | 4392 | 1.3296 | 503 |
+| piper-hi_IN-rohan-medium | hi_IN-rohan-medium | hi | 0.80 | 297 | 0.0651 | 396 |
+| piper-hi_IN-pratham-medium | hi_IN-pratham-medium | hi | 0.85 | 254 | 0.0606 | 370 |
+| piper-hi_IN-priyamvada-medium | hi_IN-priyamvada-medium | hi | 0.85 | 300 | 0.0581 | 387 |
+| piper-en_US-lessac-medium | en_US-lessac-medium | en-US | 0.80 | 205 | 0.0616 | 280 |
+| piper-en_US-ljspeech-medium | en_US-ljspeech-medium | en-US | 1.27 | 227 | 0.0614 | 351 |
+| matcha-icefall-en_US-ljspeech | matcha-ljspeech | en-US | 1.51 | 304 | 0.0651 | 272 |
+
 Reading the numbers:
 
 - Kokoro misses NFR-002 by a wide margin on one core (RTF about 1.0 to 1.5) and its TTFA is seconds. The fast Piper and Matcha models meet RTF on one core, but their Hindi voices are not licence-clean.
+- x86 agrees with ARM on the shape. On x86 one thread, Piper and Matcha stay at RTF 0.089 to 0.112, inside the NFR-002 target of 0.25. Kokoro fp32 is RTF about 0.88 to 0.90 (ARM 1.0 to 1.46) and still misses it. Kokoro int8 is slower than fp32 on this x86 runner at both thread counts (RTF about 1.41 to 1.43 on one thread, and 1.25 to 1.33 on four), as it was not faster on ARM.
+- On x86 with four threads, Kokoro fp32 reaches RTF about 0.49 to 0.51 and TTFA 1663 ms (af_heart) and 2417 ms (hf_alpha, hi), which is still short of NFR-001 and NFR-002.
 - Several rows have a large run-to-run spread (the report has the column), so single numbers are indicative only.
-- No candidate meets NFR-001 (60 ms) with a 59-character first segment. The shortest TTFA measured is 131 ms (4 threads, Piper ljspeech and priyamvada). Closing that gap is a Sprint 3 benchmark question and is not claimed here.
+- No candidate meets NFR-001 (60 ms) with a 59-character first segment. The shortest TTFA measured is 131 ms on ARM (4 threads, Piper ljspeech) and 205 ms on x86 (4 threads, Piper lessac). x86 TTFA for the Piper and Matcha models is higher than ARM in this comparison, so the host type matters, and the two runs are on different kinds of host. Closing that gap is a Sprint 3 benchmark question and is not claimed here.
 
 ## Listening sample
 
@@ -122,10 +156,10 @@ Every voice rendered by the harness is listed here with its evidence file (check
 
 - No engine ships until [#184](https://github.com/mohnishbasha/stokeai-yuyin/issues/184) is decided. `FakeEngine` remains the development and CI engine, and the gateway cannot offer a real Hindi voice.
 - The sherpa-onnx versions that still contain espeak-ng (up to 1.13.8) are GPL-tainted for distribution. Version 2.x removed it ([sherpa-onnx.md](../licences/sherpa-onnx.md)), so any shipped build uses 2.x with a non-GPL front end.
-- The x86 measurements are still owed, after owner item O4.
+- The x86 measurements are recorded above (S3-T18, [#198](https://github.com/mohnishbasha/stokeai-yuyin/issues/198)). They do not change any licence verdict or choose an engine.
 - A human listening pass over the rendered samples is still owed before any voice is accepted.
 - `config/models.sha256` and `scripts/fetch-models.sh` are written once an engine is decided.
 
 ## Status
 
-Proposed, blocked on owner decision [#184](https://github.com/mohnishbasha/stokeai-yuyin/issues/184). This ADR moves to Accepted when the owner picks an option and the chosen engine is measured on x86.
+Proposed, blocked on owner decision [#184](https://github.com/mohnishbasha/stokeai-yuyin/issues/184). This ADR moves to Accepted when the owner picks an option. The x86 run is done for the current candidates, and the chosen engine is measured again on x86 if it differs from them or is changed (for example a first-party Hindi G2P). The human listening pass is still owed.

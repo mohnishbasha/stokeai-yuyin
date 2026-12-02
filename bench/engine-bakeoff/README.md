@@ -61,8 +61,8 @@ No candidate has an Indian English voice. The en-IN list is therefore rendered w
 | Host | Status |
 |---|---|
 | ARM, 4 vCPU | Measured in a `linux/arm64` Docker container with `--cpus 4 --memory 6g` on an Apple silicon Mac (10 cores). These numbers are representative of an ARM node only in shape. A container on a laptop is not a cloud instance. |
-| x86, 4 vCPU, native | Pending. No x86 cloud instance is available until owner item O4 (AWS account) is done. |
-| x86 under emulation | Any `amd64` number from this host runs under emulation. It shows only that the harness works on x86 and is not representative of x86 performance. |
+| x86, 4 vCPU, native | Measured on a GitHub-hosted `ubuntu-24.04` runner by `.github/workflows/engine-bakeoff.yml` (manual `workflow_dispatch`). The job runs `fetch.sh` and `run-docker.sh amd64 --label gha-ubuntu-x86-4vcpu`, and uploads `results.json` and `report.md` only. Results are in `results/gha-ubuntu-x86-4vcpu/`. |
+| x86 under emulation | Any `amd64` number from an arm64 host runs under emulation. It shows only that the harness works on x86 and is not representative of x86 performance. |
 
 Committed results are in `results/`, one directory per host label.
 
