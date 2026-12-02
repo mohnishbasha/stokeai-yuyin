@@ -827,20 +827,21 @@ Threats and mitigations are developed in `docs/THREAT_MODEL.md`.
 
 ## 14. Observability
 
-Logging: `tracing` with structured JSON in stage and prod. No `println!` outside dev tool entry points. Request text and audio are never logged. Every log line in a request carries `request_id`, `tenant_id` (organization id), and `key_id` (never the key).
+Logging: `tracing` with structured JSON in stage and prod (plain text only when `YUYIN_ENV=dev`). No `println!` outside dev tool entry points. Request text and audio are never logged, with one opt-in exception: `YUYIN_DEBUG_LOG_TEXT=true` emits the text in a `debug!` event, and the gateway refuses to start with it unless `YUYIN_ENV` is `dev` or `stage` (an unset or unknown environment is treated like prod). Every log line in a request carries the `request` span, so the JSON line has `span.request_id` and `span.key_id` (never the key). `tenant_id` (organization id) joins the span when the hashed-key verifier of Sprint 4 supplies it; `Principal` has no tenant today. Errors, including WebSocket error frames, carry a developer message that never holds request text. A completed request logs `request completed` with `status` and `latency_ms`.
 
-Metrics (Prometheus, `metrics` plus `metrics-exporter-prometheus` per ADR-019, on `YUYIN_METRICS_BIND`). Names below are the starting set; labels never include text or key material.
+Metrics (Prometheus, `metrics` plus `metrics-exporter-prometheus` per ADR-019, on `YUYIN_METRICS_BIND`, served only by the internal listener and never by the public router). All names live in `crates/yuyin-gateway/src/metrics.rs`. Labels never include text, key material or customer ids; every label value comes from a closed set (`voice` is a catalogue id checked before the stream starts). The admission series (`yuyin_active_streams`, `yuyin_capacity_streams`, `yuyin_rejected_total`) and `yuyin_worker_queue_depth` are read at scrape time from `Admission::snapshot()`, `Admission::rejected(reason)` and the worker queue, so they cannot drift. Names below are the implemented set for S3-T12; `yuyin_admission_rejected_total` and `yuyin_chars_billed_total{format}` of the earlier draft are now `yuyin_rejected_total{reason}` and `yuyin_chars_total`, and `yuyin_ttfa_seconds` gained `voice`. The rows after `yuyin_worker_queue_depth` are planned.
 
 | Metric | Type | Purpose |
 |---|---|---|
 | `yuyin_active_streams` | gauge | Streams in progress on this node |
 | `yuyin_capacity_streams` | gauge | Configured capacity of this node |
-| `yuyin_requests_total{endpoint,status,error_code}` | counter | Request outcomes |
-| `yuyin_ttfa_seconds{format}` | histogram | Time to first audio |
-| `yuyin_rtf` | histogram | Real-time factor per segment |
-| `yuyin_admission_rejected_total` | counter | 503 `at_capacity` count |
-| `yuyin_drain_cut_streams_total` | counter | Streams cut at the drain deadline (target 0) |
-| `yuyin_chars_billed_total{format}` | counter | Characters billed |
+| `yuyin_requests_total{endpoint,status,error_code}` | counter | Request outcomes. `endpoint` is one of `speech`, `speech_stream`, `normalize`, `voices`, `healthz`, `readyz`, `other`; `error_code` is a contract code or `none`. A WebSocket counts once as 101 when upgraded and again, with its error status and code, when it sends an error frame |
+| `yuyin_ttfa_seconds{voice,format}` | histogram | Time to first audio, recorded when the stream settles (buckets 25 ms to 5 s, dense around 300 ms) |
+| `yuyin_rtf` | histogram | Synthesis time (net of time blocked on a slow reader) over audio duration, per segment |
+| `yuyin_rejected_total{reason}` | counter | Requests turned away by admission (`at_capacity`, `queue_full`), zero until it happens |
+| `yuyin_chars_total` | counter | Code points billed |
+| `yuyin_worker_queue_depth` | gauge | Synthesis jobs waiting for a worker |
+| `yuyin_drain_cut_streams_total` | counter | Streams cut at the drain deadline (target 0). Owned by S3-T10 |
 | `yuyin_ledger_queue_depth` | gauge | Pending ledger events |
 | `yuyin_ledger_flush_seconds` | histogram | Batch write latency |
 | `yuyin_redis_errors_total`, `yuyin_postgres_errors_total` | counter | Dependency failures |
@@ -848,7 +849,7 @@ Metrics (Prometheus, `metrics` plus `metrics-exporter-prometheus` per ADR-019, o
 | `yuyin_ws_connections` | gauge | Open WebSocket connections |
 | `yuyin_clock_skew_seconds` | gauge | Observed skew against dependencies |
 
-Tracing: OpenTelemetry spans exported over OTLP to `YUYIN_OTLP_ENDPOINT` when set (unset in dev; never set in self-host unless the operator chooses). Span per stage: auth, reserve, admit, normalise, synthesise (per segment), encode, settle.
+Tracing: OpenTelemetry spans exported over OTLP to `YUYIN_OTLP_ENDPOINT` when set (unset in dev; never set in self-host unless the operator chooses). Implemented spans (S3-T12): `request` (root, fields `endpoint`, `request_id`, `key_id`), `normalise`, `queue_wait`, `synthesise` (per segment) and `encode`. For WebSocket the `request` span covers the whole session. `queue_wait` ends on the worker thread when the job starts, so it measures the real wait. `encode` is one span per audio chunk, so a collector should sample by trace rate. Auth, reserve, admit and settle spans are not yet emitted. OTLP uses HTTP (`/v1/traces` is appended when the endpoint has no signal path) with a batch exporter that is flushed on shutdown.
 
 Dashboards and alerts (defined in `deploy/` and runbooks in `docs/runbooks/`): TTFA p95 and error ratio SLO burn, utilisation above 0.8 for 10 minutes, ledger queue depth growing, any reconciliation mismatch (page), Redis or Postgres error rate, drain-cut streams above zero, certificate and licence expiry. Status page at `status.`. Synthetic probe runs a short `/v1/speech` request on a schedule and records TTFA.
 

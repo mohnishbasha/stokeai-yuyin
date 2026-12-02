@@ -768,10 +768,10 @@ Priority convention: p0 means the task is directly required by the sprint gate; 
 - **Spec references:** PRD NFR-007; ARCHITECTURE "Observability"
 - **Description:** Prometheus metrics: `yuyin_active_streams`, `yuyin_capacity_streams`, `yuyin_ttfa_seconds` (histogram, by voice and format), `yuyin_rtf` (histogram), `yuyin_requests_total` (by status and code), `yuyin_chars_total`, `yuyin_rejected_total` (by reason), `yuyin_worker_queue_depth`. OpenTelemetry traces with spans for normalise, queue wait, synthesis, and encode. JSON logs with request id. Logs never contain request text unless `YUYIN_DEBUG_LOG_TEXT=true`, which is refused in the prod profile.
 - **Acceptance criteria:**
-  - [ ] A test asserts that no log line at info level contains the submitted text
-  - [ ] All listed metrics are exported with the stated labels
-  - [ ] Traces include spans for normalise, queue wait, synthesis, encode
-  - [ ] `YUYIN_DEBUG_LOG_TEXT=true` is refused in the prod profile
+  - [x] A test asserts that no log line at info level contains the submitted text
+  - [x] All listed metrics are exported with the stated labels
+  - [x] Traces include spans for normalise, queue wait, synthesis, encode
+  - [x] `YUYIN_DEBUG_LOG_TEXT=true` is refused in the prod profile
 - **Test scenarios to add:** security_gateway_logs_infolevel_noRequestText, integration_gateway_metrics_scrape_allnamedmetricspresent, unit_gateway_config_debuglogtext_prodprofile_refused
 
 ### S3-T13: Benchmark harness v1 and capacity file
