@@ -146,6 +146,8 @@ paths:
                       $ref: "#/components/schemas/Voice"
         "401":
           $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
         "429":
           $ref: "#/components/responses/Error"
   /v1/voices/{id}:
@@ -178,7 +180,7 @@ paths:
       operationId: normalizeText
       tags: [text]
       summary: Normalise text into language segments.
-      description: Free of charge and rate limited.
+      description: Free of charge and never billed. Rate limited to 60 requests per minute per key; the 61st returns 429 rate_limited with a Retry-After header.
       requestBody:
         required: true
         content:
@@ -316,13 +318,16 @@ components:
       properties:
         error:
           type: object
-          required: [code, message]
+          required: [code, message, request_id]
           properties:
             code:
               type: string
               description: Machine-readable code, for example invalid_request or rate_limited.
             message:
               type: string
+            request_id:
+              type: string
+              description: Identifier for support and log correlation. Every error carries one.
             retry_after:
               type: integer
               description: Seconds. Present for rate_limited and at_capacity.
