@@ -1312,6 +1312,7 @@ Chart verification (CI, every PR that touches `deploy/` or the gateway):
 | `ci.yml` | every PR, and pushes to `develop` | Jobs: `lint-and-typecheck` (amd64 and arm64, runs `make lint` and `make type-check`), `unit-tests` (`make test` and `tests/scaffold/run.sh`), `coverage` (`scripts/coverage.sh` against `.coverage-thresholds.toml`), `integration-tests` (Postgres and Valkey service containers, gateway smoke), `contract-tests` (OpenAPI lint; docs API reference and site build from `api/openapi.yaml`; SDK type drift check from Sprint 5), `image-build` (native amd64 and arm64 runners, no push, image tests), `e2e-tests` (dev stack, fresh-container build on PRs to `staging`, and Lighthouse on the console home shell), `visual-tests` (S2-T09: needs `integration-tests`, runs on `ubuntu-24.04-arm`, the architecture the snapshot baselines were generated on; Playwright axe, visual and Devanagari snapshot specs against the production build), `version-check` (PRs to `staging` and `main` only), and the skipped stubs `cli-matrix` (Sprint 8) and `harness-smoke-tests` (Sprint 10). `make helm-lint` joins in Sprint 3 |
 | `security.yml` | every PR, pushes to `develop`, and weekly | `audit` (`scripts/audit.sh`: `cargo audit`, `cargo deny check advisories bans sources`, `bun audit`) and `gitleaks` (full history scan with `.gitleaks.toml`) |
 | `licence-check.yml` | every PR and pushes to `develop` | `licence-check` (`scripts/licence-check.sh`, allowlist in `deny.toml`) |
+| `engine-bakeoff.yml` | manually, and PRs that edit the workflow file | `bakeoff-x86` (S3-T18: runs `bench/engine-bakeoff/` on a 4 vCPU x86 runner, uploads `results.json` and `report.md` only) |
 | `kind.yml` | PRs touching `deploy/` or `crates/`, and all PRs to `staging` | chart verification steps 3 to 5 |
 | `deploy-staging.yml` | merge to `staging` | push `:sha-` and `:staging` images, sign, `helm upgrade` staging by digest against the Stoke cluster (kubeconfig from the `STOKE_KUBECONFIG` GitHub Actions secret), smoke suite |
 | `release.yml` | signed `v*` tag | multi-arch images, SBOM, provenance, cosign, model artifact, OCI chart, CLI binaries, self-host tarball, GitHub Release |
@@ -1342,7 +1343,7 @@ yuyin-tts/                           (repository root: stokeai-yuyin, see ADR-01
 ├── deny.toml  .gitleaks.toml  .prettierignore  redocly.yaml  clippy.toml  rustfmt.toml  .env.development.example
 ├── .githooks/pre-commit
 ├── .github/
-│   ├── workflows/{ci.yml,security.yml,licence-check.yml,release.yml,deploy-staging.yml,weekly-fuzz.yml,licence-sign.yml}
+│   ├── workflows/{ci.yml,security.yml,licence-check.yml,release.yml,deploy-staging.yml,weekly-fuzz.yml,licence-sign.yml,engine-bakeoff.yml}
 │   ├── actions/setup/action.yml
 │   ├── ISSUE_TEMPLATE/{task.md,bug_report.md}
 │   ├── pull_request_template.md

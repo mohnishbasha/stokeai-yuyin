@@ -851,7 +851,7 @@ Priority convention: p0 means the task is directly required by the sprint gate; 
 - **Spec references:** ARCHITECTURE ADR-015, `docs/adr/ADR-015-engine-selection.md`; PRD NFR-001, NFR-002; TEST_PLAN section 11
 - **Description:** Carried over from S1-T10 (#23) at the Sprint 1 end. Run `bench/engine-bakeoff/` on a 4 vCPU x86 host (a GitHub-hosted `ubuntu-latest` runner, since O4 is deferred), do the human listening pass over the 20-utterance lists, and move ADR-015 to Accepted with an engine choice once the owner decides #184.
 - **Acceptance criteria:**
-  - [ ] x86 results committed next to `results/docker-arm64-4cpu/` and recorded in ADR-015
+  - [x] x86 results committed next to `results/docker-arm64-4cpu/` and recorded in ADR-015
   - [ ] Listening pass scored per TEST_PLAN section 11 for each candidate still in play
   - [ ] ADR-015 Accepted with an engine choice and the fallback
 - **Test scenarios to add:** none (benchmark and manual listening)

@@ -221,6 +221,17 @@ def cgroup_cpus() -> str:
         return "unknown"
 
 
+def cpu_model() -> str:
+    """CPU model string from /proc/cpuinfo (Linux), or "unknown"."""
+    try:
+        for line in Path("/proc/cpuinfo").read_text(encoding="utf-8").splitlines():
+            if line.lower().startswith("model name"):
+                return line.split(":", 1)[1].strip()
+    except OSError:
+        pass
+    return "unknown"
+
+
 def host_info(label: str, fake: bool) -> dict:
     info = {
         "label": label,
@@ -228,6 +239,7 @@ def host_info(label: str, fake: bool) -> dict:
         "machine": platform.machine(),
         "system": platform.system(),
         "python": platform.python_version(),
+        "cpu_model": cpu_model(),
         "os_cpu_count": os.cpu_count(),
         "cgroup_cpu_limit": cgroup_cpus(),
         "engine": "fake" if fake else "sherpa-onnx",
@@ -273,7 +285,7 @@ def write_report(out: Path, host: dict, rows: list[dict], errors: list[dict]) ->
         f"# Engine bake-off results: {host['label']}",
         "",
         f"- Date (UTC): {host['date_utc']}",
-        f"- Machine: {host['machine']} ({host['system']}), cgroup CPU limit {host['cgroup_cpu_limit']}, "
+        f"- Machine: {host['machine']} ({host['system']}), CPU model {host.get('cpu_model', 'unknown')}, cgroup CPU limit {host['cgroup_cpu_limit']}, "
         f"os.cpu_count {host['os_cpu_count']}",
         f"- Engine runtime: {host['engine']} {host.get('sherpa_onnx', '')}".rstrip(),
         "- RTF is synthesis time divided by audio duration (lower is better). TTFA is time to the first "
