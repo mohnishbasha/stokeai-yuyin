@@ -15,10 +15,17 @@ clap.workspace = true
 tokio.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
+yuyin-engine = { path = "../yuyin-engine" }
+yuyin-text = { path = "../yuyin-text" }
 
 [dev-dependencies]
 http-body-util.workspace = true
 tower.workspace = true
+
+# Integration tests live under tests/integration/, one target per file.
+[[test]]
+name = "pipeline"
+path = "tests/integration/pipeline.rs"
 
 [lints]
 workspace = true

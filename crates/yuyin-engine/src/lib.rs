@@ -1,6 +1,7 @@
 //! Speech engine abstraction, fake engine, worker pool.
 //!
-//! Placeholder from Sprint 0. Behaviour arrives in later sprints.
+//! `traits` holds the engine contract, `fake` the deterministic test engine,
+//! and `pool` the worker pool that runs synthesis on dedicated OS threads.
 
 #![deny(unsafe_code)]
 
