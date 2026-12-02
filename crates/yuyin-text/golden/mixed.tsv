@@ -1,1 +1,5 @@
 id	lang	class	input	expected	notes
+golden_hi_mixed_all_classes_rupees	hi	mixed	कृपया ₹500 का भुगतान 5 मार्च 2025 को 3:30 बजे करें, OTP 123456 है।	कृपया पाँच सौ रुपये का भुगतान पाँच मार्च दो हज़ार पच्चीस को साढ़े तीन बजे करें, ओ टी पी एक दो तीन चार पाँच छह है।	NM-LNG-01
+golden_hi_mixed_all_classes_numeric_date	hi	mixed	आपका ₹1,250 बकाया है, अंतिम तारीख 15/03/2025, समय 10:45 बजे, OTP 482913।	आपका एक हज़ार दो सौ पचास रुपये बकाया है, अंतिम तारीख पंद्रह मार्च दो हज़ार पच्चीस, समय पौने ग्यारह बजे, ओ टी पी चार आठ दो नौ एक तीन।	NM-LNG-01
+golden_en_in_mixed_all_classes_rupees	en-IN	mixed	Pay Rs 500 on 5 March 2025 at 3:30 pm, OTP 123456.	Pay five hundred rupees on the fifth of March twenty twenty-five at three thirty P M, O T P one two three four five six.	NM-LNG-02
+golden_en_us_mixed_all_classes_dollars	en-US	mixed	Pay $50 on March 5, 2025 at 3:30 pm, OTP 123456.	Pay fifty dollars on March fifth twenty twenty-five at three thirty P M, O T P one two three four five six.	NM-LNG-02

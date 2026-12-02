@@ -631,10 +631,10 @@ Priority convention: p0 means the task is directly required by the sprint gate; 
 - **Spec references:** PRD FR-003; ARCHITECTURE "Voice registry"
 - **Description:** `config/voices.toml` lists id, display name, engine voice reference, languages, gender, style, licence reference, and sample text. Voice ids are stable slugs. Display names are original Indian and English first names proposed by the agent and approved by the owner. Ship only voices that passed the licence review. The v1 target is at least 6 public voices covering all four languages. Do not pad the catalogue with near-duplicates.
 - **Acceptance criteria:**
-  - [ ] Every voice has a `licence_ref` that resolves to a file in `docs/licences/`
-  - [ ] CI fails if a `licence_ref` does not resolve
-  - [ ] At least 6 public voices covering all four languages, with no near-duplicates
-  - [ ] Display names are marked pending owner approval until approved
+  - [x] Every voice has a `licence_ref` that resolves to a file in `docs/licences/`
+  - [x] CI fails if a `licence_ref` does not resolve
+  - [ ] At least 6 public voices covering all four languages, with no near-duplicates (blocked by O18 / #184: no licence-clean Hindi voice)
+  - [x] Display names are marked pending owner approval until approved
 - **Test scenarios to add:** unit_engine_voiceregistry_missinglicenceref_ciFails, unit_engine_voiceregistry_load_allvoicesparsed, unit_engine_voiceregistry_ids_stableslugs
 
 ### S3-T03: Worker pool and per-stream pipeline
@@ -686,9 +686,9 @@ Priority convention: p0 means the task is directly required by the sprint gate; 
 - **Spec references:** PRD FR-013; ARCHITECTURE "Pace control"
 - **Description:** Prefer the model's native duration or length-scale control. Where the model has none, use a pitch-preserving time-stretch (WSOLA) in `yuyin-audio`. Range 0.5 to 2.0, clamped and validated.
 - **Acceptance criteria:**
-  - [ ] Measured output duration is within 5% of `baseline / pace` across the range
-  - [ ] Pitch shift is under 1% (measured on a test tone path for the time-stretch implementation)
-  - [ ] Out-of-range pace is clamped or rejected per the contract
+  - [x] Measured output duration is within 5% of `baseline / pace` across the range
+  - [x] Pitch shift is under 1% (measured on a test tone path for the time-stretch implementation)
+  - [x] Out-of-range pace is clamped or rejected per the contract
 - **Test scenarios to add:** unit_audio_pace_range_durationwithin5pct, unit_audio_wsola_testtone_pitchshiftunder1pct, unit_audio_pace_outofrange_validatedperspec
 
 ### S3-T07: REST endpoint `POST /v1/speech`
@@ -798,9 +798,9 @@ Priority convention: p0 means the task is directly required by the sprint gate; 
 - **Spec references:** ARCHITECTURE "Authentication"
 - **Description:** `YUYIN_DEV_API_KEY` is accepted only when `YUYIN_ENV=dev`. It is removed from the auth path by a compile-time feature in release builds.
 - **Acceptance criteria:**
-  - [ ] A release build rejects the dev key
-  - [ ] A test proves the release-build rejection
-  - [ ] The key is accepted only when `YUYIN_ENV=dev`
+  - [x] A release build rejects the dev key
+  - [x] A test proves the release-build rejection
+  - [x] The key is accepted only when `YUYIN_ENV=dev`
 - **Test scenarios to add:** security_gateway_devkey_releasebuild_rejected, unit_gateway_devkey_envdev_accepted, unit_gateway_devkey_envnotdev_rejected
 
 ### S3-T15: Listening sheet generator
@@ -864,8 +864,8 @@ Priority convention: p0 means the task is directly required by the sprint gate; 
 - **Spec references:** TEST_PLAN 6.2 and 6.3; PRD FR-008; ARCHITECTURE 5.1
 - **Description:** Carried over at the Sprint 1 end. Automate NM-RNG-03, NM-LNG-01, NM-LNG-02, NM-LNG-03, LT-12, and LT-13, which stayed Deferred in Sprint 1. Mixed-class rows go in `golden/mixed.tsv`.
 - **Acceptance criteria:**
-  - [ ] Each scenario is automated and marked ✅ in TEST_PLAN, or re-scoped with a written reason
-  - [ ] `MIN_ROWS` raised to the new row count
+  - [x] Each scenario is automated and marked ✅ in TEST_PLAN, or re-scoped with a written reason (NM-LNG-03 re-scoped, blocked on #184)
+  - [x] `MIN_ROWS` raised to the new row count
 - **Test scenarios to add:** the six listed above (already in TEST_PLAN)
 
 ### Sprint 3 gate

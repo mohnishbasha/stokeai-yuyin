@@ -3,6 +3,8 @@
 #   Rust:   cargo deny check licenses (allowlist in deny.toml)
 #   JS:     license fields of installed packages under node_modules
 #   Python: the SDK has no runtime dependencies yet, so nothing to check.
+# Voice catalogue (S3-T02): every licence_ref in config/voices.toml must resolve to a file in
+# docs/licences/. Runs with the Rust check (it is a cargo test) so SKIP_RUST=1 skips it too.
 # Environment overrides, used by tests:
 #   DENY_CONFIG     path to a deny.toml (default: <repo>/deny.toml)
 #   NODE_MODULES    directory to scan (default: <repo>/node_modules)
@@ -32,6 +34,8 @@ fail=0
 if [[ "${SKIP_RUST:-0}" != "1" ]]; then
   echo "licence-check: Rust (cargo deny)"
   (cd "$ROOT" && cargo deny --manifest-path Cargo.toml --config "$DENY_CONFIG" check licenses) || fail=1
+  echo "licence-check: voice catalogue licence_ref resolution"
+  (cd "$ROOT" && cargo test --quiet -p yuyin-engine --test voices_config) || fail=1
 fi
 
 echo "licence-check: JS ($NODE_MODULES)"
