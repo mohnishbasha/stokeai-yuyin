@@ -631,10 +631,10 @@ Priority convention: p0 means the task is directly required by the sprint gate; 
 - **Spec references:** PRD FR-003; ARCHITECTURE "Voice registry"
 - **Description:** `config/voices.toml` lists id, display name, engine voice reference, languages, gender, style, licence reference, and sample text. Voice ids are stable slugs. Display names are original Indian and English first names proposed by the agent and approved by the owner. Ship only voices that passed the licence review. The v1 target is at least 6 public voices covering all four languages. Do not pad the catalogue with near-duplicates.
 - **Acceptance criteria:**
-  - [ ] Every voice has a `licence_ref` that resolves to a file in `docs/licences/`
-  - [ ] CI fails if a `licence_ref` does not resolve
-  - [ ] At least 6 public voices covering all four languages, with no near-duplicates
-  - [ ] Display names are marked pending owner approval until approved
+  - [x] Every voice has a `licence_ref` that resolves to a file in `docs/licences/`
+  - [x] CI fails if a `licence_ref` does not resolve
+  - [ ] At least 6 public voices covering all four languages, with no near-duplicates (blocked by O18 / #184: no licence-clean Hindi voice)
+  - [x] Display names are marked pending owner approval until approved
 - **Test scenarios to add:** unit_engine_voiceregistry_missinglicenceref_ciFails, unit_engine_voiceregistry_load_allvoicesparsed, unit_engine_voiceregistry_ids_stableslugs
 
 ### S3-T03: Worker pool and per-stream pipeline
