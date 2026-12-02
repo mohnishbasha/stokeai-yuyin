@@ -45,7 +45,8 @@ struct Cli {
 enum Command {
     /// Run the HTTP server (default).
     Serve(config::ServeConfig),
-    /// Probe `/healthz` on the local server and exit non-zero if it is not 200.
+    /// Probe `/readyz` on the local server (port from `--bind` or `YUYIN_BIND`) and exit non-zero
+    /// unless it answers 200.
     /// Used as the container health check because the image has no shell or curl.
     Healthcheck(config::ServeConfig),
 }
@@ -64,7 +65,10 @@ async fn main() -> anyhow::Result<()> {
 /// Seconds to wait for the health probe before reporting failure.
 const HEALTHCHECK_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(3);
 
-/// Requests `/healthz` from the server bound to `bind` and succeeds only on a 200 response.
+/// Path the health check requests: readiness, so a draining or unwarmed node is unhealthy.
+const HEALTHCHECK_PATH: &str = "/readyz";
+
+/// Requests `/readyz` from the server bound to `bind` and succeeds only on a 200 response.
 /// A wildcard bind address (0.0.0.0 or ::) is probed through loopback.
 async fn healthcheck(bind: std::net::SocketAddr) -> anyhow::Result<()> {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -78,7 +82,12 @@ async fn healthcheck(bind: std::net::SocketAddr) -> anyhow::Result<()> {
     let probe = async {
         let mut stream = tokio::net::TcpStream::connect(target).await?;
         stream
-            .write_all(b"GET /healthz HTTP/1.1\r\nHost: healthcheck\r\nConnection: close\r\n\r\n")
+            .write_all(
+                format!(
+                    "GET {HEALTHCHECK_PATH} HTTP/1.1\r\nHost: healthcheck\r\nConnection: close\r\n\r\n"
+                )
+                .as_bytes(),
+            )
             .await?;
         let mut response = String::new();
         stream.read_to_string(&mut response).await?;
@@ -318,6 +327,41 @@ mod tests {
         });
         let err = healthcheck(addr).await.unwrap_err();
         assert!(err.to_string().contains("empty response"), "{err}");
+    }
+
+    /// Serves one canned response per connection, recording the request line.
+    async fn stub_server(
+        status_line: &'static str,
+    ) -> (std::net::SocketAddr, tokio::task::JoinHandle<String>) {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let handle = tokio::spawn(async move {
+            let (mut conn, _) = listener.accept().await.unwrap();
+            let mut buf = [0u8; 256];
+            let n = conn.read(&mut buf).await.unwrap();
+            conn.write_all(format!("{status_line}\r\n\r\n").as_bytes())
+                .await
+                .unwrap();
+            String::from_utf8_lossy(&buf[..n]).into_owned()
+        });
+        (addr, handle)
+    }
+
+    #[tokio::test]
+    async fn test_main_healthcheck_notready_exitsnonzero() {
+        // unit_gateway_healthcheck_notready_exitsnonzero: a 503 from /readyz is an error,
+        // which `main` turns into a non-zero exit status.
+        let (addr, request) = stub_server("HTTP/1.1 503 Service Unavailable").await;
+        assert!(healthcheck(addr).await.is_err());
+        assert!(request.await.unwrap().starts_with("GET /readyz "));
+    }
+
+    #[tokio::test]
+    async fn test_main_healthcheck_ready_requests_readyz_returns_ok() {
+        let (addr, request) = stub_server("HTTP/1.1 200 OK").await;
+        healthcheck(addr).await.unwrap();
+        assert!(request.await.unwrap().starts_with("GET /readyz "));
     }
 
     #[test]

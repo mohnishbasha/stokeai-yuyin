@@ -11,6 +11,7 @@ The root Makefile is the documented entry point; `make help` lists every target.
 | Install | `make setup` | `scripts/setup.sh` (checks prerequisites, then `bun install`, `uv sync`) |
 | Build | `make build` | `cargo build --workspace` and `bun run build` |
 | Dev stack | `make dev` | `scripts/dev.sh` (`make down` stops it) |
+| Container stack | `make up` | `docker compose -f deploy/compose/docker-compose.local.yml up -d --wait` after `make image` (`ENGINE`, `YUYIN_PORT`; `make down` stops it) |
 | Test, all | `make test` | `cargo test --workspace && bun run test && uv run --project packages/sdk-python pytest -q packages/sdk-python/tests` |
 | Test, Rust | `make test` | `cargo test --workspace` |
 | Test, TypeScript | `make test` | `bun run test` |
@@ -18,7 +19,7 @@ The root Makefile is the documented entry point; `make help` lists every target.
 | Test, golden | `make golden` | `cargo test -p yuyin-text golden` (corpus from Sprint 1) |
 | Test, e2e | `make e2e` | `bash tests/scaffold/e2e_*.sh` (needs Docker) |
 | Scaffold smoke tests | none | `bash tests/scaffold/run.sh` |
-| Images | `make image` | builds `yuyin-gateway`, `yuyin-gateway-slim`, and `yuyin-console` for the host architecture; `make image-multiarch` builds amd64 and arm64 without loading (needs Docker) |
+| Images | `make image` | runs `scripts/fetch-models.sh`, then builds `yuyin-gateway`, `yuyin-gateway-slim`, and `yuyin-console` for the host architecture; `make image-multiarch` builds amd64 and arm64 without loading (needs Docker) |
 | Smoke, running stack | `make smoke` | `bash tests/smoke/run.sh` (URL from `YUYIN_SMOKE_URL`) |
 | Lint | `make lint` | `cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings && bun run lint && bun run lint:openapi` |
 | Type-check | `make type-check` | `bun run type-check` |
@@ -42,7 +43,7 @@ yuyin-tts/                           (repository root: stokeai-yuyin, see ADR-01
 ├── deny.toml  .gitleaks.toml  .prettierignore  redocly.yaml  clippy.toml  rustfmt.toml  .env.development.example
 ├── .githooks/pre-commit
 ├── .github/
-│   ├── workflows/{ci.yml,security.yml,licence-check.yml,release.yml,deploy-staging.yml,weekly-fuzz.yml,licence-sign.yml}
+│   ├── workflows/{ci.yml,security.yml,licence-check.yml,release.yml,deploy-staging.yml,weekly-fuzz.yml,licence-sign.yml,engine-bakeoff.yml}
 │   ├── actions/setup/action.yml
 │   ├── ISSUE_TEMPLATE/{task.md,bug_report.md}
 │   ├── pull_request_template.md

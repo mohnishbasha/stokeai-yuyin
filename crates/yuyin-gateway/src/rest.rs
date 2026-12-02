@@ -1,6 +1,6 @@
 //! HTTP routes (ARCHITECTURE section 11).
 //!
-//! `/healthz` is open. Every `/v1` route sits behind `auth::require_auth`. To add a route
+//! `/healthz` and `/readyz` are open. Every `/v1` route sits behind `auth::require_auth`. To add a route
 //! (S3-T07 adds `POST /v1/speech`), add it to the `authed` router in [`router`], with its own
 //! `route_layer` for per-route middleware such as a rate limit. `POST /v1/speech` lives in
 //! [`crate::speech`].
@@ -136,9 +136,16 @@ pub fn router(state: AppState) -> Router {
         ));
     Router::new()
         .route("/healthz", get(healthz))
+        .route("/readyz", get(readyz))
         .merge(authed)
         .layer(axum::extract::DefaultBodyLimit::max(MAX_BODY_BYTES))
         .with_state(state)
+}
+
+/// Readiness: 200 for now. No auth.
+// TODO(#50): 503 until the model is warmed and while draining (ARCHITECTURE 11.7, S3-T10).
+async fn readyz() -> (StatusCode, &'static str) {
+    (StatusCode::OK, "ok")
 }
 
 /// Liveness: 200 while the process runs. No auth.
@@ -377,6 +384,12 @@ mod tests {
         let (status, _, body) = send(&app(), Method::GET, "/healthz", None, None).await;
         assert_eq!(status, StatusCode::OK);
         assert_eq!(&body[..], b"ok");
+    }
+
+    #[tokio::test]
+    async fn test_rest_readyz_get_returns_200() {
+        let (status, _, _) = send(&app(), Method::GET, "/readyz", None, None).await;
+        assert_eq!(status, StatusCode::OK);
     }
 
     #[tokio::test]

@@ -4,6 +4,8 @@
 # is no cross-compilation here.
 #
 #   docker build -f deploy/docker/Dockerfile.gateway --target slim -t yuyin-gateway-slim .
+#   scripts/fetch-models.sh && docker build -f deploy/docker/Dockerfile.gateway --target full \
+#     --build-context modelsctx=./models -t yuyin-gateway .
 ARG RUST_VERSION=1.100.0
 
 FROM rust:${RUST_VERSION}-bookworm@sha256:ade39a710ef85f3506cffcfec3e8a24ba090badef1dff2fb798f71d878833fea AS chef
@@ -30,10 +32,13 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     cargo build --release --locked -p yuyin-gateway \
     && cp target/release/yuyin-gateway /yuyin-gateway
 
-# Placeholder model layer. It stays separate from the binary layer so a code change does not
-# re-push models. The real model bundle arrives in Sprint 3 (MODELS.md).
+# Models layer. Its only input is the named build context `modelsctx` (the ./models directory
+# written by scripts/fetch-models.sh, which verifies every checksum in config/models.sha256 and
+# fixes mtimes). Keeping it a named context keeps weights out of the main context, so model
+# changes never invalidate the Rust build cache, and Rust changes never touch this layer.
+# The slim target never reads it; building `full` without the flag fails with "modelsctx: not found".
 FROM scratch AS models
-COPY MODELS.md /models/MODELS.md
+COPY --link --from=modelsctx / /models/
 
 FROM gcr.io/distroless/cc-debian12:nonroot@sha256:9dac0a79194e45a7da0158a9c6da57b217585af0786db3845d1f0ec1a0dd182f AS slim
 ARG VERSION=0.0.0
@@ -59,6 +64,8 @@ HEALTHCHECK --interval=10s --timeout=5s --start-period=5s --retries=3 \
 ENTRYPOINT ["/yuyin-gateway"]
 CMD ["serve"]
 
+# Models are the last layer. Layer digests depend on content only, so the code layers below
+# can change without touching this one.
 FROM slim AS full
-COPY --from=models /models /models
+COPY --link --from=models / /
 ENV YUYIN_MODEL_DIR=/models

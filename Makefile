@@ -136,17 +136,20 @@ dev: ## native: Postgres, Valkey, stripe-mock in Compose; gateway on the host
 run-selfhost: ## native: release gateway in self-host mode with a dev licence
 	$(call later,7)
 
+LOCAL_COMPOSE = docker compose -f deploy/compose/docker-compose.local.yml
+
 .PHONY: up
-up: ## full stack in containers from locally built images
-	$(call later,4)
+up: ## full stack in containers from locally built images (run `make image` first; ENGINE selects the engine)
+	$(LOCAL_COMPOSE) up -d --wait --wait-timeout 120
 
 .PHONY: down
-down: ## stop and remove the Compose stack
+down: ## stop and remove the Compose stacks (containers and dev)
+	$(LOCAL_COMPOSE) down --remove-orphans
 	scripts/dev.sh --stop
 
 .PHONY: logs
-logs: ## follow logs
-	$(call later,4)
+logs: ## follow logs of the containerised stack
+	$(LOCAL_COMPOSE) logs -f
 
 .PHONY: smoke
 smoke: ## run tests/smoke against whatever is running (URL from YUYIN_SMOKE_URL)
@@ -155,14 +158,14 @@ smoke: ## run tests/smoke against whatever is running (URL from YUYIN_SMOKE_URL)
 ##@ Containers (OCI)
 
 .PHONY: image
-image: ## build all images for the host architecture, load into the local daemon
-	docker build -f deploy/docker/Dockerfile.gateway --target full $(IMAGE_ARGS) -t $(REGISTRY)/yuyin-gateway:$(VERSION) .
+image: models ## build all images for the host architecture, load into the local daemon
+	docker build -f deploy/docker/Dockerfile.gateway --target full --build-context modelsctx=models $(IMAGE_ARGS) -t $(REGISTRY)/yuyin-gateway:$(VERSION) .
 	docker build -f deploy/docker/Dockerfile.gateway --target slim $(IMAGE_ARGS) -t $(REGISTRY)/yuyin-gateway-slim:$(VERSION) .
 	docker build -f deploy/docker/Dockerfile.console $(IMAGE_ARGS) -t $(REGISTRY)/yuyin-console:$(VERSION) .
 
 .PHONY: image-multiarch
-image-multiarch: ## buildx build linux/amd64 + linux/arm64 (no load)
-	docker buildx build --platform $(PLATFORMS) -f deploy/docker/Dockerfile.gateway --target full $(IMAGE_ARGS) -t $(REGISTRY)/yuyin-gateway:$(VERSION) .
+image-multiarch: models ## buildx build linux/amd64 + linux/arm64 (no load)
+	docker buildx build --platform $(PLATFORMS) -f deploy/docker/Dockerfile.gateway --target full --build-context modelsctx=models $(IMAGE_ARGS) -t $(REGISTRY)/yuyin-gateway:$(VERSION) .
 	docker buildx build --platform $(PLATFORMS) -f deploy/docker/Dockerfile.gateway --target slim $(IMAGE_ARGS) -t $(REGISTRY)/yuyin-gateway-slim:$(VERSION) .
 	docker buildx build --platform $(PLATFORMS) -f deploy/docker/Dockerfile.console $(IMAGE_ARGS) -t $(REGISTRY)/yuyin-console:$(VERSION) .
 

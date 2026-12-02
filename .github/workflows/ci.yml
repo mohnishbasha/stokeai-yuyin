@@ -163,7 +163,7 @@ jobs:
         run: make image
       - name: Image tests (healthz, labels, non-root, no .env in layers)
         run: |
-          for t in gateway_healthz_returns200 gateway_labels_versionandcommit_present gateway_user_nonroot_asserted layers_noenvfile_asserted; do
+          for t in gateway_healthz_returns200 gateway_labels_versionandcommit_present gateway_user_nonroot_asserted layers_noenvfile_asserted full_makeupsmoke_fakeengine_passes; do
             bash "tests/scaffold/e2e_image_$t.sh"
           done
       - name: Build for ${{ matrix.platform }} without pushing
