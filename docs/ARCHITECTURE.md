@@ -518,9 +518,10 @@ Threading model:
 
 - Synthesis is CPU-bound and never runs on Tokio runtime threads.
 - `pool.rs` implements a fixed-size worker pool: one OS thread per allotted core (`YUYIN_WORKER_THREADS`), ONNX intra-op threads set to 1.
-- Workers pull segments from a per-stream queue. Queues and channels are bounded; there are no unbounded queues.
+- Workers pull segment jobs from one bounded FIFO queue (`PoolConfig::queue_capacity`, default 1,024 jobs). A stream has at most one job in the pool at a time: the worker that finishes segment N queues segment N+1, so segment order is guaranteed and streams share the pool fairly. A full queue rejects the job (`QueueFull`, mapped to 503 `at_capacity`). Pinning is best effort: each worker is pinned to one allotted core where the OS has an affinity API (Linux) and the pool reports how many pinned (`pinned_workers`); on macOS it is a no-op.
+- Public surface: `yuyin_engine::pool::{WorkerPool, PoolHandle, PoolConfig, Job, JobOutcome}` and `yuyin_gateway::pipeline::{Pipeline, PipelineConfig, StreamInput, SpeechStream, StreamEvent, StreamError}`. `Pipeline::speak` is the REST shape (whole text, input closed); `Pipeline::open` is the WebSocket shape (`StreamInput::push_text` as text arrives, `finish` or drop to close). `SpeechStream::next` yields `Audio`, `SegmentDone` (with `chars` for metering), then `End` or `Error`.
 - Audio flows to the async side over a bounded channel, so a slow client applies backpressure to its own stream only.
-- A worker panic is caught per segment (`catch_unwind` at the pool boundary), marks the stream failed, and the worker is replaced (section 17).
+- A worker panic is caught per segment (`catch_unwind` at the pool boundary), ends that stream with `StreamEvent::Error(WorkerPanicked)` (audio already delivered stays valid), and the worker is replaced (section 17). Dropping the `SpeechStream` cancels the stream's token: the running segment stops at the next chunk, queued jobs are skipped without calling the engine, and no further segment is queued.
 
 Voice registry (`registry.rs`): loads `config/voices.toml` plus private voices from the `voices` table; `visibility` is `public` or `private`; private voices are visible only to `owner_tenant_id`. Sample rate is 24 kHz. Model files are verified by SHA-256 against a manifest signed at build time before load. The worker never opens network connections and never reads outside `YUYIN_MODEL_DIR` (seccomp profile and read-only root filesystem).
 
@@ -1349,7 +1350,7 @@ yuyin-tts/                           (repository root: stokeai-yuyin, see ADR-01
 │   ├── yuyin-audio/   src/{lib.rs,opus.rs,ogg.rs,wav.rs,pcm.rs,stretch.rs}
 │   ├── yuyin-meter/   src/{lib.rs,count.rs,price.rs,reserve.rs,batcher.rs,lua/}
 │   ├── yuyin-licence/ src/{lib.rs,verify.rs,report.rs}
-│   ├── yuyin-gateway/ src/{main.rs,config.rs,auth.rs,admission.rs,drain.rs,rest.rs,ws.rs,voices.rs,usage.rs,metrics.rs,errors.rs}
+│   ├── yuyin-gateway/ src/{lib.rs,main.rs,config.rs,auth.rs,pipeline.rs,admission.rs,drain.rs,rest.rs,ws.rs,voices.rs,usage.rs,metrics.rs,errors.rs}
 │   │                  tests/{integration/,regression/,smoke/}
 │   └── yuyin-count-wasm/
 ├── migrations/
