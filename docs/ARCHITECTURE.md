@@ -259,9 +259,15 @@ Format: context, decision, consequences, status. Entries ADR-001 to ADR-014 reco
 ### ADR-020 libopus and ONNX Runtime linking
 
 - Context: The self-host tarball prefers static linking (musl target) where licences allow. libopus and ONNX Runtime each have licence and build-system constraints, and the chosen engine binding depends on ADR-015.
-- Decision: Deferred. Opus linking is decided in Sprint 1 or 3 when `yuyin-audio` is built; ONNX Runtime linking is decided in Sprint 3 after ADR-015. The record must state static or dynamic for each, the target (glibc or musl) per artifact, and the licence basis.
-- Consequences: The distroless base (`cc` versus `static`) in `Dockerfile.gateway` depends on this outcome. Until decided, the Dockerfile uses `distroless/cc`.
-- Status: Proposed.
+- Decision, Opus half (accepted in Sprint 3, S3-T04):
+  - Binding: the `opus` crate (0.4, MIT or Apache-2.0), a safe wrapper over `opusic-sys` (BSD-3-Clause) with the `bundled` feature, which compiles the vendored libopus source with cmake and links it **statically**. No system libopus and no `pkg-config` lookup are used, so a binary has no runtime dependency on libopus.
+  - Target per artifact: the `yuyin-gateway` container images (`slim`, `full`) build for glibc (`x86_64-unknown-linux-gnu`, `aarch64-unknown-linux-gnu`) and run on `distroless/cc`. The self-host tarball may use musl (`*-unknown-linux-musl`); the bundled build compiles libopus from source for either libc, so the Opus half does not block it. The glibc and musl choices for the tarball are otherwise governed by the ONNX Runtime half.
+  - Licence basis: libopus is BSD-3-Clause (Xiph.Org, Skype, Broadcom, with a royalty-free patent grant for the Opus codec), inside the `deny.toml` allowlist. `cargo deny check licenses` passes with `opus` and `opusic-sys` in the tree.
+  - Build requirement: a C compiler and `cmake` on the build host. GitHub `ubuntu-24.04` and `ubuntu-24.04-arm` runners ship both. `deploy/docker/Dockerfile.gateway` installs `cmake` in the `chef` stage (the `rust:bookworm` image has no cmake).
+  - Muxing: Ogg pages are written by `yuyin-audio/src/ogg.rs` (about 150 lines, no dependency) because the encoder needs exact control of page boundaries and granule positions. The `ogg` crate is a dev-dependency only, used by tests as an independent reader.
+- Decision, ONNX Runtime half: Deferred to Sprint 3 after ADR-015. The record must state static or dynamic, the target (glibc or musl) per artifact, and the licence basis.
+- Consequences: The distroless base (`cc` versus `static`) in `Dockerfile.gateway` still depends on the ONNX Runtime half; until then the Dockerfile uses `distroless/cc`. Opus alone would allow `distroless/static` on musl. `unsafe` is not needed for Opus (the wrapper is safe), so the `deny(unsafe_code)` exception in `yuyin-audio` is unused for now.
+- Status: Accepted (Opus half). Proposed (ONNX Runtime half, see ADR-015).
 
 ### ADR-021 Light theme token corrections
 
@@ -534,7 +540,7 @@ Goal: time to first audio (TTFA) as low as possible, then keep audio flowing ahe
 - Each segment carries the context language of its sentence. A code-switched span inside a sentence does not start a new segment, so a Hinglish sentence reaches the engine as one segment in the sentence's matrix language.
 - Pace: `pace_hint` from the normaliser (for example 0.85 for OTP digits) multiplies the request `pace`. The engine receives the combined value; where the model cannot change speed natively, `yuyin-audio/stretch.rs` time-stretches PCM. A native length-scale or duration control, when the chosen engine has one (ADR-015, owner decision #184), is preferred over WSOLA and `stretch.rs` is then used only for engines without it. `stretch.rs` is a streaming WSOLA (30 ms Hann window, 15 ms search radius, 24 kHz mono, chunks in and chunks out with bounded buffering). `Pace::new` rejects values outside 0.5 to 2.0 and non-finite values, which the gateway returns as 400 `invalid_request`; `Pace::clamped` is used only for internal adjustments such as the OTP hint.
 - Pipeline: segment N+1 is queued while segment N is being encoded and written. The per-stream bounded channel holds a small number of PCM chunks; when full, the worker blocks on that stream only.
-- Opus: 24 kHz mono encoded in fixed frames (frame size is set in `yuyin-audio`; Ogg pages are flushed per frame group so the client can decode incrementally). PCM is signed 16-bit little-endian at 24 kHz. WAV carries a streaming header with an unknown length because the length is not known up front (see the "Streamed WAV header" item below).
+- Opus: 24 kHz mono, 20 ms frames (480 samples), default 32 kbps (`OpusOptions`), `Application::Audio`, VBR. The container is Ogg Opus per RFC 7845: page 1 is `OpusHead` (version 1, mono, pre-skip from the encoder lookahead on the 48 kHz clock, input rate 24000, mapping family 0), page 2 is `OpusTags` (vendor `yuyin`, no comments), then audio pages. Granule positions use the 48 kHz clock: each frame adds 960, the first audio page starts at pre-skip, and the final page (EOS) is set to pre-skip plus twice the number of input samples, so a decoder trims the zero padding exactly. Pages carry at most 5 frames (100 ms of audio), and every `push` flushes all completed frames, so a player can start on the first page; at most one partial frame (under 20 ms) is ever withheld. The encoder implements the `StreamEncoder` trait in `yuyin-audio/src/encoder.rs`, shared with PCM and WAV. Linking is recorded in ADR-020. PCM is signed 16-bit little-endian at 24 kHz. WAV carries a streaming header with an unknown length (see the "Streamed WAV header" item below).
 - Streaming encoder contract: every format implements `yuyin_audio::encoder::StreamEncoder` (`push_i16`, `push_f32`, `finish`; PCM in, container bytes out). Float input converts to s16 by scaling by 32767, rounding to nearest, and clipping to [-32767, 32767] (NaN becomes silence), so out-of-range samples never wrap.
 - Streamed WAV header: 44 bytes, PCM format 1, 24 kHz, mono, 16-bit, sent with the first audio bytes. Both the RIFF size (offset 4) and the `data` chunk size (offset 40) are set to the maximum value `0xFFFFFFFF`, meaning "length unknown, read to end of stream". No trailing bytes follow the samples. ffmpeg and Web Audio `decodeAudioData` accept this; strict readers (for example the Rust `hound` crate) reject it, and tools that trust the sizes report a wrong duration. A client that needs a seekable file rewrites the two size fields (RIFF size = data length + 36, data size = data length) after download, or requests `pcm` and adds its own header.
 - WebSocket: `text` messages accumulate in a buffer; synthesis starts at a clause boundary, on `flush`, or on `end`. A partial clause stays buffered until one of these.
@@ -653,7 +659,7 @@ Errors: 400 `invalid_request`, 401 `invalid_api_key`, 402 `insufficient_credits`
 
 ### 11.2 `GET /v1/voices`
 
-Query parameters, all optional: `language` (same enum as above, except `auto`), `gender` (string), `style` (string). Response 200: `{ "voices": [ Voice ] }`. `Voice` fields: `id`, `display_name`, `languages` (array), `gender`, `style`, `sample_url`, `visibility`. Private voices appear only for their owner organization. Errors: 401, 429.
+Query parameters, all optional: `language` (same enum as above, except `auto`), `gender` (string), `style` (string). Response 200: `{ "voices": [ Voice ] }`. `Voice` fields: `id`, `display_name`, `languages` (array), `gender`, `style`, `sample_url`, `visibility`. Private voices appear only for their owner organization. Only voices with `public = true` in `config/voices.toml` are listed (dev `fake-` voices never are). `sample_url` is `{YUYIN_PUBLIC_BASE_URL}/samples/{id}.opus`; the clips themselves are published when the first real voice is enabled (owner decision #184). Errors: 401, 422 `unsupported_language` (a `language` filter outside the enum, or `auto`), 429. The endpoint is never billed.
 
 ### 11.3 `GET /v1/voices/{id}`
 
@@ -661,7 +667,7 @@ Path parameter `id`. Response 200: a `Voice`. Errors: 401, 422, 429. An unknown 
 
 ### 11.4 `POST /v1/normalize`
 
-Request: `{ "text": string (1..5000 code points), "language": enum (default "auto") }`. Response 200: `{ "segments": [ { "text": string, "lang": "hi" | "en" } ], "chars": integer }` where `chars` is the billable count of the input. Free of charge; rate limited. Errors: 400, 401, 413, 422 `unsupported_language`, 429.
+Request: `{ "text": string (1..5000 code points), "language": enum (default "auto") }`. Response 200: `{ "segments": [ { "text": string, "lang": "hi" | "en" } ], "chars": integer }` where `chars` is the billable count of the input. Free of charge and never billed: the handler has no access to the ledger or meter. Rate limited to 60 calls per minute per key (sliding window, `ratelimit.rs`, in memory per replica until the Redis counters of Sprint 4); the 61st call returns 429 `rate_limited` with `Retry-After`. Every authenticated call counts, valid or not; unauthenticated calls do not. `chars` is the code point count of the NFC, control-stripped text, which is the sum of the segment spans. Errors: 400, 401, 413, 422 `unsupported_language`, 429.
 
 ### 11.5 `GET /v1/balance`
 
@@ -697,7 +703,7 @@ Server to client:
 | Message | Fields |
 |---|---|
 | `started` | `{ "type": "started", "request_id": string, "sample_rate": 24000 }` |
-| binary frame | Audio in the requested format |
+| binary frame | Audio in the requested format. For `opus`, each binary frame is one or more complete Ogg pages (the first binary frame begins with the `OpusHead` and `OpusTags` pages), never a partial page, and the concatenation of all binary frames in order is a valid Ogg Opus file. Clients may feed frames to a decoder as they arrive. There is no separate `opus_raw` format: `format` stays `opus`, `pcm`, or `wav` |
 | `segment` | `{ "type": "segment", "chars": integer, "ttfa_ms": integer }` |
 | `done` | `{ "type": "done", "chars_billed": integer }` |
 | `error` | `{ "type": "error", "code": string, "message": string, "retry_after": integer }` (`retry_after` in seconds, present for `rate_limited` and `at_capacity`) |
@@ -743,7 +749,7 @@ All endpoints return this body for errors (WebSocket uses the `error` frame with
 | `at_capacity` | 503 | Admission semaphore is full or the node is draining; sent before any audio | Yes, after `Retry-After` |
 | `engine_unavailable` | 503 | Engine not warmed, model failed verification, or workers unavailable | Yes |
 
-Rules: error responses never echo request text. Every error carries `request_id`. 429 and 503 include a `Retry-After` header (seconds). An error that occurs after audio has started cannot change the HTTP status; the connection is terminated and the stream is billed only for delivered segments. Messages are written for developers, are English only, and are stable enough to display but clients should switch on `code`.
+Rules: error responses never echo request text. Every error carries `request_id`. 429 and 503 include a `Retry-After` header (seconds). An error that occurs after audio has started cannot change the HTTP status; the connection is terminated and the stream is billed only for delivered segments. Messages are written for developers, are English only, and are stable enough to display but clients should switch on `code`. The envelope is implemented once in `crates/yuyin-gateway/src/errors.rs` (`ErrorCode`, `ApiError`); handlers return `ApiError` and never build error JSON by hand. `retry_after` appears in the body and the `Retry-After` header for `rate_limited` and `at_capacity`.
 
 ---
 
@@ -1352,7 +1358,7 @@ yuyin-tts/                           (repository root: stokeai-yuyin, see ADR-01
 │   ├── yuyin-audio/   src/{lib.rs,opus.rs,ogg.rs,wav.rs,pcm.rs,stretch.rs}
 │   ├── yuyin-meter/   src/{lib.rs,count.rs,price.rs,reserve.rs,batcher.rs,lua/}
 │   ├── yuyin-licence/ src/{lib.rs,verify.rs,report.rs}
-│   ├── yuyin-gateway/ src/{main.rs,config.rs,auth.rs,admission.rs,drain.rs,rest.rs,ws.rs,voices.rs,usage.rs,metrics.rs,errors.rs}
+│   ├── yuyin-gateway/ src/{main.rs,config.rs,auth.rs,admission.rs,drain.rs,rest.rs,ratelimit.rs,ws.rs,voices.rs,usage.rs,metrics.rs,errors.rs}
 │   │                  tests/{integration/,regression/,smoke/}
 │   └── yuyin-count-wasm/
 ├── migrations/
@@ -1441,6 +1447,9 @@ Environment variables:
 | `YUYIN_CAPACITY_STREAMS` | `8` | from `capacity.toml` | from `capacity.toml` |
 | `YUYIN_DRAIN_TIMEOUT_SECS` | `5` | `120` | `120` |
 | `YUYIN_MAX_TEXT_CHARS` | `5000` | `5000` | `5000` |
+| `YUYIN_VOICES_FILE` | `config/voices.toml` | `config/voices.toml` | `config/voices.toml` (absent file: empty catalogue) |
+| `YUYIN_LICENCES_DIR` | `docs/licences` | `docs/licences` | `docs/licences` |
+| `YUYIN_PUBLIC_BASE_URL` | `http://127.0.0.1:8080` | stage URL | prod URL |
 | `YUYIN_DATABASE_URL` | local | secret | secret |
 | `YUYIN_REDIS_URL` | `redis://127.0.0.1:6379` | secret | secret |
 | `YUYIN_DEV_API_KEY` | set | unset | unset (rejected by build) |
@@ -1489,8 +1498,8 @@ Toolchain: Rust 1.100.0, pinned in `rust-toolchain.toml` (stable on 2026-11-13).
 | `redis` | current stable, features `tokio-comp`, `script`, `connection-manager` | |
 | `ort` | `2` | only if ADR-015 selects direct `ort` |
 | `sherpa-onnx` bindings | current stable | only if ADR-015 selects it |
-| `audiopus` or `opus` | current stable | libopus bindings; check licence and static linking (ADR-020) |
-| `ogg` | current stable | |
+| `opus` | `0.4` | libopus bindings, bundled static build (ADR-020, accepted) |
+| `ogg` | `0.9` | dev-dependency only (test reader); the muxer is in-tree (ADR-020) |
 | `rubato` | current stable | resampling, if needed |
 | `unicode-normalization` | `0.1` | |
 | `unicode-segmentation` | `1` | |

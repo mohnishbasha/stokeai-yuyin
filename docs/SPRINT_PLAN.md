@@ -659,10 +659,10 @@ Priority convention: p0 means the task is directly required by the sprint gate; 
 - **Spec references:** PRD FR-014; ARCHITECTURE "Audio encoding"
 - **Description:** Opus at 24 kHz mono, 20 ms frames, default 32 kbps, with Ogg pages flushed at least every 100 ms so players can start early. For WebSocket, send Ogg pages as binary frames (document this, and offer `format: "opus_raw"` as a non-default option only if the spec decides so).
 - **Acceptance criteria:**
-  - [ ] Output plays in Chrome, Firefox, Safari, ffplay, and VLC
-  - [ ] An integration test decodes the stream with a reference decoder and checks duration within 2%
-  - [ ] Ogg pages are flushed at least every 100 ms
-  - [ ] WebSocket binary frame behaviour is documented
+  - [ ] Output plays in Chrome, Firefox, Safari, ffplay, and VLC (not proven: manual step in TEST_PLAN AU-25; ffprobe and libopus decode pass)
+  - [x] An integration test decodes the stream with a reference decoder and checks duration within 2%
+  - [x] Ogg pages are flushed at least every 100 ms
+  - [x] WebSocket binary frame behaviour is documented
 - **Test scenarios to add:** integration_audio_opus_referencedecoder_durationwithin2pct, unit_audio_ogg_pageflush_atmost100msinterval, e2e_audio_opus_browsersandplayers_plays
 
 ### S3-T05: PCM and WAV outputs
@@ -755,9 +755,9 @@ Priority convention: p0 means the task is directly required by the sprint gate; 
 - **Spec references:** PRD FR-003, FR-012; API contract
 - **Description:** `GET /v1/voices`, `GET /v1/voices/{id}`, and `POST /v1/normalize` (rate limited to 60 per minute per key, never billed).
 - **Acceptance criteria:**
-  - [ ] Contract tests pass against `api/openapi.yaml`
-  - [ ] `POST /v1/normalize` is limited to 60 per minute per key
-  - [ ] `POST /v1/normalize` is never billed
+  - [x] Contract tests pass against `api/openapi.yaml`
+  - [x] `POST /v1/normalize` is limited to 60 per minute per key
+  - [x] `POST /v1/normalize` is never billed
 - **Test scenarios to add:** contract_gateway_voices_list_matchesopenapi, contract_gateway_normalize_request_matchesopenapi, integration_gateway_normalize_61stcallinminute_rejected429
 
 ### S3-T12: Metrics, tracing, structured logs

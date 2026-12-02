@@ -9,6 +9,10 @@
 ARG RUST_VERSION=1.100.0
 
 FROM rust:${RUST_VERSION}-bookworm@sha256:ade39a710ef85f3506cffcfec3e8a24ba090badef1dff2fb798f71d878833fea AS chef
+# cmake builds the bundled static libopus (ADR-020). The rust image already has a C compiler.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends cmake \
+    && rm -rf /var/lib/apt/lists/*
 RUN cargo install cargo-chef --locked --version 0.1.77
 WORKDIR /src
 

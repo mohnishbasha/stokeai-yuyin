@@ -1,6 +1,7 @@
 //! Yuyin gateway entry point.
 //!
-//! Sprint 0 placeholder: `serve` answers `/healthz`. The speech API arrives in Sprint 3.
+//! `serve` answers `/healthz` and the `/v1` catalogue and normalise endpoints. The speech
+//! endpoints arrive with the rest of Sprint 3.
 
 #![forbid(unsafe_code)]
 
@@ -10,16 +11,21 @@ mod config;
 mod drain;
 mod errors;
 mod metrics;
+#[cfg(test)]
+mod openapi_contract;
+mod ratelimit;
 mod rest;
 mod usage;
 mod voices;
 mod ws;
 
 use std::future::Future;
+use std::sync::Arc;
 
 use clap::{Parser, Subcommand};
 use tokio::net::TcpListener;
 use tracing_subscriber::EnvFilter;
+use yuyin_engine::registry::VoiceRegistry;
 
 /// Version and commit reported by `--version` (`YUYIN_GIT_SHA` is set at build time).
 const LONG_VERSION: &str = concat!(env!("CARGO_PKG_VERSION"), " (", env!("YUYIN_GIT_SHA"), ")");
@@ -102,17 +108,33 @@ fn init_tracing() {
 /// Binds the configured address and serves until `shutdown` resolves.
 async fn run(cli: Cli, shutdown: impl Future<Output = ()> + Send + 'static) -> anyhow::Result<()> {
     let cfg = serve_config(cli);
+    let state = load_state(&cfg)?;
     let listener = TcpListener::bind(cfg.bind).await?;
-    serve(listener, shutdown).await
+    serve(listener, state, shutdown).await
+}
+
+/// Builds the handler state: the voice catalogue (empty when the file is absent, as in the
+/// image, which ships no `config/`; an invalid file is an error) and the key verifier (the dev
+/// key shim when it applies, otherwise nothing is accepted).
+fn load_state(cfg: &config::ServeConfig) -> anyhow::Result<rest::AppState> {
+    let voices = if cfg.voices_file.exists() {
+        VoiceRegistry::load(&cfg.voices_file, &cfg.licences_dir)?
+    } else {
+        tracing::warn!(path = %cfg.voices_file.display(), "voice catalogue not found, serving none");
+        VoiceRegistry::default()
+    };
+    let verifier = auth::dev_verifier_from_env().unwrap_or_else(|| Arc::new(auth::DenyAll));
+    Ok(rest::AppState::new(voices, &cfg.public_base_url, verifier))
 }
 
 /// Serves the router on `listener` until `shutdown` resolves.
 async fn serve(
     listener: TcpListener,
+    state: rest::AppState,
     shutdown: impl Future<Output = ()> + Send + 'static,
 ) -> anyhow::Result<()> {
     tracing::info!(bind = %listener.local_addr()?, version = LONG_VERSION, "gateway listening");
-    axum::serve(listener, rest::router())
+    axum::serve(listener, rest::router(state))
         .with_graceful_shutdown(shutdown)
         .await?;
     Ok(())
@@ -184,7 +206,7 @@ mod tests {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
         let (tx, rx) = tokio::sync::oneshot::channel::<()>();
-        let server = tokio::spawn(serve(listener, async {
+        let server = tokio::spawn(serve(listener, rest::test_support::state(), async {
             let _ = rx.await;
         }));
         let mut stream = tokio::net::TcpStream::connect(addr).await.unwrap();
@@ -204,7 +226,7 @@ mod tests {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
         let (tx, rx) = tokio::sync::oneshot::channel::<()>();
-        let server = tokio::spawn(serve(listener, async {
+        let server = tokio::spawn(serve(listener, rest::test_support::state(), async {
             let _ = rx.await;
         }));
         healthcheck(addr).await.unwrap();
@@ -217,7 +239,7 @@ mod tests {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let port = listener.local_addr().unwrap().port();
         let (tx, rx) = tokio::sync::oneshot::channel::<()>();
-        let server = tokio::spawn(serve(listener, async {
+        let server = tokio::spawn(serve(listener, rest::test_support::state(), async {
             let _ = rx.await;
         }));
         healthcheck(std::net::SocketAddr::from(([0, 0, 0, 0], port)))

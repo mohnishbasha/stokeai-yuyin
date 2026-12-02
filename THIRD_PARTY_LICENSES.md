@@ -28,7 +28,7 @@ IBM Plex Sans, IBM Plex Sans Devanagari and IBM Plex Mono are licensed under the
 
 | Ecosystem | Third-party runtime dependencies | Notes |
 |---|---|---|
-| Rust | none | Workspace crates are placeholders |
+| Rust | `opus` (MIT or Apache-2.0), `opusic-sys` and the vendored libopus 1.6 (BSD-3-Clause), statically linked | ADR-020. Test-only: `ogg` (BSD-3-Clause) |
 | JavaScript | dev tooling only (eslint, prettier, typescript, vitest) | Mostly MIT, Apache-2.0, ISC, BSD |
 | Python | none | |
 
