@@ -1,0 +1,5 @@
+# Model files fetched by scripts/fetch-models.sh and verified before they enter the image.
+# One entry per line, fields separated by two spaces:
+#   <sha256>  <path under models/>  <source url>
+# Empty until the engine is chosen (ADR-015, owner item O18). No model whose licence is not
+# recorded as clean in docs/licences/ may be listed here (NFR-017).

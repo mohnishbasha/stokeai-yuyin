@@ -13,10 +13,12 @@ clean_clone() {
 }
 
 # Builds a gateway image target (slim or full) tagged $2 from the working tree, with the
-# same build arguments `make image` passes. Needs Docker.
+# same build arguments `make image` passes (including the verified ./models context).
+# Needs Docker.
 build_gateway_image() {
   local target="$1" tag="$2"
-  docker build --quiet -f "$ROOT/deploy/docker/Dockerfile.gateway" --target "$target" \
+  bash "$ROOT/scripts/fetch-models.sh" >/dev/null
+  docker build --quiet --build-context modelsctx="$ROOT/models" -f "$ROOT/deploy/docker/Dockerfile.gateway" --target "$target" \
     --build-arg VERSION="$(tr -d '[:space:]' <"$ROOT/VERSION")" \
     --build-arg GIT_SHA="$(git -C "$ROOT" rev-parse HEAD)" \
     --build-arg SOURCE="${SOURCE:-https://github.com/mohnishbasha/stokeai-yuyin}" \
