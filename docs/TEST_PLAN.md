@@ -373,7 +373,7 @@ Corpus growth plan (NFR-011): each Sprint 1 class task adds its rows (S1-T03 to 
 |---|---|---|---|---|---|---|
 | NM-RNG-01 | golden_en_in_range_10_15_days | Golden | Given "10-15 days", when normalised, then "ten to fifteen days" | FR-011 | S1 | ✅ Automated |
 | NM-RNG-02 | golden_hi_range_hindi_se | Golden | Given hi "10-15 दिन", when normalised, then "दस से पंद्रह दिन" | FR-011 | S1 | ✅ Automated |
-| NM-RNG-03 | golden_en_us_range_money_range | Golden | Given "$5-$10", when normalised, then "five to ten dollars" | FR-011, FR-007 | S1 | ⚠️ Deferred, carried to #199 |
+| NM-RNG-03 | golden_en_us_range_money_range | Golden | Given "$5-$10", when normalised, then "five to ten dollars" | FR-011, FR-007 | S1 | ✅ Automated |
 | NM-RNG-04 | golden_hinglish_range_hyphenated_word_not_range | Golden | Given "e-mail" or "T-shirt", when normalised, then it is not treated as a range | FR-011 | S1 | ✅ Automated |
 | NM-OTH-01 | unit_text_units_mbps_expandedcorrectly | Unit | Given "100 Mbps" and "5 km", when normalised, then megabits per second and kilometres (kilometers in en-US) | FR-011 | S1 | ✅ Automated |
 | NM-OTH-02 | unit_text_ranges_daysrange_readasrange | Unit | Given "10-15 days" and "e-mail", when normalised, then the range reads "ten to fifteen days" and the hyphenated word is untouched | FR-011 | S1 | ✅ Automated |
@@ -384,9 +384,9 @@ Corpus growth plan (NFR-011): each Sprint 1 class task adds its rows (S1-T03 to 
 
 | ID | Test name | Type | Given / When / Then | Spec ref | Sprint | Status |
 |---|---|---|---|---|---|---|
-| NM-LNG-01 | golden_hi_mixed_all_classes_in_hindi_sentence | Golden | Given a hi sentence with money, date, time, and OTP, when normalised, then every span is verbalised in Hindi | FR-004, FR-006..FR-011 | S1 | ⚠️ Deferred, carried to #199 |
-| NM-LNG-02 | golden_en_mixed_all_classes_in_english_sentence | Golden | Given an en-IN and an en-US sentence with the same classes, when normalised, then each is verbalised in English under its locale | FR-004, FR-006..FR-011 | S1 | ⚠️ Deferred, carried to #199 |
-| NM-LNG-03 | golden_hinglish_roman_hindi_transliterated_where_engine_needs | Golden | Given Roman Hindi, when the engine requires Devanagari, then the span is transliterated | FR-005, ARCH pipeline | S1 | ⚠️ Deferred, carried to #199 |
+| NM-LNG-01 | golden_hi_mixed_all_classes_in_hindi_sentence | Golden | Given a hi sentence with money, date, time, and OTP, when normalised, then every span is verbalised in Hindi | FR-004, FR-006..FR-011 | S1 | ✅ Automated (`golden_hi_mixed_all_classes_*` rows in `golden/mixed.tsv`) |
+| NM-LNG-02 | golden_en_mixed_all_classes_in_english_sentence | Golden | Given an en-IN and an en-US sentence with the same classes, when normalised, then each is verbalised in English under its locale | FR-004, FR-006..FR-011 | S1 | ✅ Automated (`golden_en_in_mixed_all_classes_rupees`, `golden_en_us_mixed_all_classes_dollars`) |
+| NM-LNG-03 | golden_hinglish_roman_hindi_transliterated_where_engine_needs | Golden | Given Roman Hindi, when the engine requires Devanagari, then the span is transliterated | FR-005, ARCH pipeline | S1 | ⚠️ Re-scoped, blocked on #184: whether the engine takes Devanagari or Roman input is the open ADR-015 decision, so wiring `transliterate` into `normalise` cannot be specified or tested without the engine. Revisit in S3-T01 once #184 is decided; until then Roman Hindi passes through unchanged |
 | NM-DET-01 | property_text_normalise_sameinput_deterministicoutput | Property | Given arbitrary Unicode and fixed options, when normalised twice, then outputs are identical. 10,000 cases in `crates/yuyin-text/tests/property.rs` | NFR-011, ARCH determinism | S1 | ✅ Automated |
 | NM-DET-02 | property_text_normalise_arbitraryunicode_neverpanics | Property | Given arbitrary Unicode including control characters, when normalised, then no panic occurs and only `Empty` or `TooLong` errors appear. 10,000 cases | FR-001, NFR-011 | S1 | ✅ Automated |
 | NM-DET-03 | property_text_normalise_normalizetrue_noasciidigits | Property | Given `normalize = true`, when normalised, then the output contains no ASCII digits. No exceptions: digits no class claims (`a0`, `007`, `3/0`, runs over 18 digits) are read one by one by the leftover-digit safety net in `verbalise::to_piece`. 10,000 cases | FR-006 | S1 | ✅ Automated |
@@ -409,8 +409,8 @@ Corpus growth plan (NFR-011): each Sprint 1 class task adds its rows (S1-T03 to 
 | LT-08 | test_tag_digits_take_matrix_language | Unit | Given `auto` and an English sentence, when tagged, then it resolves to en | FR-004 | S1 | ✅ Automated |
 | LT-10 | test_tag_acronyms_and_names_are_english | Unit | Given "Aapka account KYC pending hai", when tagged, then Hindi and English spans carry their own langs | FR-004, FR-005 | S1 | ✅ Automated |
 | LT-11 | test_tag_scripts_for_each_token_kind | Unit | Given Devanagari and Latin in one sentence, when tagged, then spans split on script boundaries | FR-005 | S1 | ✅ Automated |
-| LT-12 | unit_text_tag_unsupported_language_value_rejected | Unit | Given `language: "fr"`, when validated, then `unsupported_language` is returned | FR-004, ARCH error codes | S1 | ⚠️ Deferred, carried to #199 |
-| LT-13 | prop_text_tag_spans_cover_input_exactly | Property | Given arbitrary text, when tagged, then spans are contiguous and cover the whole input | FR-005 | S1 | ⚠️ Deferred, carried to #199 |
+| LT-12 | unit_text_tag_unsupported_language_value_rejected | Unit | Given `language: "fr"`, when validated, then `unsupported_language` is returned | FR-004, ARCH error codes | S1 | ✅ Automated |
+| LT-13 | prop_text_tag_spans_cover_input_exactly | Property | Given arbitrary text, when tagged, then spans are contiguous and cover the whole input | FR-005 | S1 | ✅ Automated |
 | LT-14 | unit_text_tagger_devanagari_tokenstaggedhindi | Unit | Given Devanagari words, when tagged under any hint, then every word is script Deva and lang hi | FR-005; SPRINT_PLAN S1-T02 | S1 | ✅ Automated |
 | LT-15 | unit_text_tagger_romanhindi_lexiconhit_taggedhindi | Unit | Given "kya haal hai", when tagged, then each word is script Latn and lang hi through the bundled lexicon of at least 20,000 forms | FR-005, FR-004; SPRINT_PLAN S1-T02 | S1 | ✅ Automated |
 | LT-16 | unit_text_tagger_unknownword_ngramscorer_classified | Unit | Given words in neither lexicon, when tagged, then the n-gram scorer classifies a Hindi-shaped word as hi and an English-shaped word as en | FR-005; SPRINT_PLAN S1-T02 | S1 | ✅ Automated |
@@ -477,6 +477,16 @@ Corpus growth plan (NFR-011): each Sprint 1 class task adds its rows (S1-T03 to 
 | EN-20 | unit_audio_wsola_pace_preserves_pitch_changes_duration | Unit | Given a model without native duration control, when pace is 2.0, then duration halves within tolerance and pitch is preserved | FR-013 | S3 | ⚠️ Deferred |
 | EN-21 | it_engine_pace_0_5_and_2_0_duration_ratio | Integration | Given pace 0.5 and 2.0, when synthesising, then duration ratios are near 2x and 0.5x | FR-013 | S3 | ⚠️ Deferred |
 | EN-30 | it_engine_bakeoff_adr_015_licence_recorded | Integration | Given an engine chosen by the owner (blocked on issue #184), when ADR-015 is read, then it records at least three candidates, measurements, and the licence of the model and the phonemiser | NFR-017 | S1 | ⚠️ Deferred, blocked on #184 |
+| EN-31 | unit_engine_voiceregistry_load_allvoicesparsed | Unit | Given a catalogue TOML with two voices, when parsed, then every field (id, display name, name status, engine voice, languages, gender, style, licence ref, sample text) is read and language lookup works | FR-003, ARCH voice registry | S3 | ✅ Automated |
+| EN-32 | unit_engine_voiceregistry_ids_stableslugs | Unit | Given ids, when validated, then only lowercase letters, digits, and single interior hyphens up to 64 bytes pass, and a bad id fails the load | FR-003 | S3 | ✅ Automated |
+| EN-33 | unit_engine_voiceregistry_missinglicenceref_cifails | Unit | Given a voice whose `licence_ref` has no file in the licences directory, when loaded, then `MissingLicenceFile` names the voice (the `licence-check` job runs the same check on the shipped file, `tests/voices_config.rs`) | NFR-017, FR-003 | S3 | ✅ Automated |
+| EN-34 | unit_engine_voiceregistry_duplicate_id_rejected | Unit | Given two voices with one id, when parsed, then `DuplicateId` is returned | FR-003 | S3 | ✅ Automated |
+| EN-35 | unit_engine_voiceregistry_schema_and_fields_validated | Unit | Given a wrong schema version, unknown key, unknown or empty language, blank required field, or a `licence_ref` that is not a plain `.md` file name, when parsed, then the matching error is returned | FR-003 | S3 | ✅ Automated |
+| EN-36 | unit_engine_voiceregistry_fake_prefix_never_public | Unit | Given an id starting `fake-`, when `public = true`, then `ReservedId` is returned; with `public = false` it loads and is excluded from `public_voices()` | FR-003 | S3 | ✅ Automated |
+| EN-37 | unit_engine_voiceregistry_empty_catalogue_is_valid | Unit | Given only `schema_version = 1`, when parsed, then the catalogue is empty and valid (the state until owner decision #184) | FR-003 | S3 | ✅ Automated |
+| EN-38 | it_voices_registry_shipped_catalogue_loads_and_licence_refs_resolve | Integration | Given `config/voices.toml` and `docs/licences/`, when loaded, then it parses, every `licence_ref` resolves, every `fake-` voice is non-public, and every public voice cites a `Verdict: CLEAN` file | | NFR-017, FR-003 | S3 | ✅ Automated |
+| EN-39 | unit_engine_voiceregistry_public_voice_needs_clean_verdict | Unit | Given a public voice whose licence file has no `Verdict: CLEAN` line, when loaded, then `LicenceNotClean` is returned | | NFR-017, FR-003 | S3 | ✅ Automated |
+| EN-40 | it_voices_registry_dev_voices_match_fakeengine | Integration | Given `config/voices.toml`, when compared with `FakeEngine::voices()`, then each fake voice is listed with matching id and language and `public = false` | NFR-017, FR-003 | S3 | ✅ Automated |
 
 ### 6.6 Audio encoders
 
@@ -495,6 +505,10 @@ Corpus growth plan (NFR-011): each Sprint 1 class task adds its rows (S1-T03 to 
 | AU-11 | prop_audio_encode_never_panics_on_arbitrary_samples | Property | Given arbitrary f32 including NaN and inf, when encoded, then no panic and output is valid | FR-014 | S3 | ⚠️ Deferred |
 | AU-12 | unit_audio_opus_chunk_boundaries_no_click_discontinuity | Unit | Given segment joins, when encoded, then there is no discontinuity above a threshold at joins | FR-014 | S3 | ⚠️ Deferred |
 | AU-13 | contract_audio_content_type_per_format | Contract | Given each format, when the response is built, then Content-Type is `audio/ogg; codecs=opus`, `audio/pcm;rate=24000`, or `audio/wav` | FR-014, ARCH API | S3 | ⚠️ Deferred |
+| AU-PACE-01 | unit_audio_pace_range_durationwithin5pct | Unit | Given paces 0.5 to 2.0 in steps of 0.1 (including 0.5, 0.75, 1.0, 1.5, 2.0), when a voiced signal is time-stretched, then output length is within 5% of input / pace | FR-013 AC-1, AC-2 | S3 | ✅ Automated |
+| AU-PACE-02 | unit_audio_wsola_testtone_pitchshiftunder1pct | Unit | Given a 220 Hz tone, when stretched at 0.5 to 2.0, then the zero-crossing frequency shift is under 1% | FR-013 AC-4 | S3 | ✅ Automated |
+| AU-PACE-03 | unit_audio_pace_outofrange_validatedperspec | Unit | Given pace 0.4, 2.5, NaN or infinity, when validated with `Pace::new`, then it is rejected (the gateway maps this to 400 `invalid_request`); `Pace::clamped` is internal only | FR-013 AC-3 | S3 | ✅ Automated |
+| AU-PACE-04 | unit_audio_wsola_chunked_equals_oneshot_and_bounded | Unit | Given PCM fed in small chunks, when stretched, then output equals the one-shot result and the internal buffer stays bounded | FR-013, ARCH pipeline | S3 | ✅ Automated |
 
 ### 6.7 REST endpoint
 
@@ -583,8 +597,8 @@ Corpus growth plan (NFR-011): each Sprint 1 class task adds its rows (S1-T03 to 
 | AK-13 | it_auth_key_enumeration_timing_indistinguishable | Integration | Given valid-prefix and invalid-prefix attempts, when timed over many samples, then distributions are statistically indistinguishable | NFR-009 | S6 | ⚠️ Deferred |
 | AK-14 | it_auth_cache_60s_then_redis_then_postgres_fallthrough | Integration | Given cache states, when a key is used, then lookup falls through Redis to Postgres and caches for 60 s | FR-015 | S4 | ⚠️ Deferred |
 | AK-15 | it_auth_suspended_org_403_org_suspended | Integration | Given a suspended org, when its key is used, then 403 `org_suspended` within 10 s of suspension | FR-026, NFR-010 | S4 | ⚠️ Deferred |
-| AK-16 | it_auth_dev_key_accepted_only_when_env_dev | Integration | Given `YUYIN_DEV_API_KEY`, when `YUYIN_ENV` is not `dev`, then it is rejected | SPRINT_PLAN S3-T14 | S3 | ⚠️ Deferred |
-| AK-17 | it_auth_release_build_excludes_dev_key_path | Integration | Given a release build, when the binary is inspected, then the dev-key path is compiled out | SPRINT_PLAN S3-T14, NFR-016 | S3 | ⚠️ Deferred |
+| AK-16 | unit_gateway_devkey_envdev_accepted, unit_gateway_devkey_envnotdev_rejected | Integration | Given `YUYIN_DEV_API_KEY`, when `YUYIN_ENV` is not `dev`, then it is rejected | SPRINT_PLAN S3-T14 | S3 | ✅ Automated |
+| AK-17 | security_gateway_devkey_releasebuild_rejected | Integration | Given a release build, when the binary is inspected, then the dev-key path is compiled out | SPRINT_PLAN S3-T14, NFR-016 | S3 | ✅ Automated |
 | AK-18 | it_auth_test_mode_key_yy_test_isolated_from_live_balance | Integration | Given a `yy_test_` key, when used, then it never debits the live balance | FR-015 | S4 | ⚠️ Deferred |
 | AK-19 | it_tenant_isolation_every_query_path_returns_own_rows_only | Integration | Given two tenants, when each queries every console and gateway path, then only own rows are returned | NFR-008 | S4 | ⚠️ Deferred |
 | AK-20 | it_tenant_isolation_forged_tenant_id_in_body_ignored | Integration | Given a forged `tenant_id` in a request body, when processed, then it is ignored and the caller's tenant is used | NFR-008 | S4 | ⚠️ Deferred |

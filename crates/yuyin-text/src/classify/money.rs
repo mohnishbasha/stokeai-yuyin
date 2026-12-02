@@ -200,7 +200,11 @@ pub fn detect(ctx: &ClassifyCtx<'_>, at: usize) -> Option<Detection> {
 }
 
 /// `₹500`, `Rs. 500/-`, `$-5`, and `-₹5`: the marker comes first.
-fn detect_prefixed(ctx: &ClassifyCtx<'_>, at: usize, leading_minus: bool) -> Option<Detection> {
+pub(super) fn detect_prefixed(
+    ctx: &ClassifyCtx<'_>,
+    at: usize,
+    leading_minus: bool,
+) -> Option<Detection> {
     let currency = marker(ctx.token_text(at))?;
     if !matches!(ctx.kind(at), Some(SpanKind::Word | SpanKind::Punctuation)) {
         return None;

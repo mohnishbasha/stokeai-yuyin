@@ -88,6 +88,7 @@ dist-selfhost: ## self-host tarball with checksums
 lint: ## cargo fmt and clippy, eslint and prettier, OpenAPI lint
 	cargo fmt --all --check
 	cargo clippy --workspace --all-targets --locked -- -D warnings
+	cargo clippy -p yuyin-gateway --all-targets --features dev-key --locked -- -D warnings
 	bun run lint
 	bun run lint:openapi
 
@@ -98,6 +99,7 @@ type-check: ## TypeScript type check for every package
 .PHONY: test
 test: ## Rust, TypeScript, and Python unit tests
 	cargo test --workspace --locked
+	cargo test -p yuyin-gateway --features dev-key --locked
 	bun run test
 ifneq ($(UV),)
 	uv run --project packages/sdk-python --frozen pytest -q packages/sdk-python/tests

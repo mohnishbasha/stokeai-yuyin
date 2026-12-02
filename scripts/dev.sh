@@ -49,10 +49,10 @@ for _ in $(seq 60); do
   sleep 1
 done
 
-cargo build -p yuyin-gateway --quiet
+cargo build -p yuyin-gateway --features dev-key --quiet
 mkdir -p "$STATE_DIR"
 if [[ "${1:-}" == "--detach" ]]; then
-  YUYIN_BIND="$BIND" nohup target/debug/yuyin-gateway serve >"$LOG_FILE" 2>&1 &
+  YUYIN_ENV="${YUYIN_ENV:-dev}" YUYIN_BIND="$BIND" nohup target/debug/yuyin-gateway serve >"$LOG_FILE" 2>&1 &
   pid=$!
   echo "$pid" > "$PID_FILE"
   # Wait for our own process to answer, so a different service on the port is not mistaken for it.
@@ -65,5 +65,5 @@ if [[ "${1:-}" == "--detach" ]]; then
   echo "dev.sh: gateway http://$BIND (log $LOG_FILE). Stop with: scripts/dev.sh --stop"
 else
   echo "dev.sh: gateway http://$BIND. Ctrl-C stops the gateway; scripts/dev.sh --stop stops the services."
-  exec env YUYIN_BIND="$BIND" target/debug/yuyin-gateway serve
+  exec env YUYIN_ENV="${YUYIN_ENV:-dev}" YUYIN_BIND="$BIND" target/debug/yuyin-gateway serve
 fi
