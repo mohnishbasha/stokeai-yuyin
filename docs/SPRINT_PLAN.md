@@ -755,9 +755,9 @@ Priority convention: p0 means the task is directly required by the sprint gate; 
 - **Spec references:** PRD FR-003, FR-012; API contract
 - **Description:** `GET /v1/voices`, `GET /v1/voices/{id}`, and `POST /v1/normalize` (rate limited to 60 per minute per key, never billed).
 - **Acceptance criteria:**
-  - [ ] Contract tests pass against `api/openapi.yaml`
-  - [ ] `POST /v1/normalize` is limited to 60 per minute per key
-  - [ ] `POST /v1/normalize` is never billed
+  - [x] Contract tests pass against `api/openapi.yaml`
+  - [x] `POST /v1/normalize` is limited to 60 per minute per key
+  - [x] `POST /v1/normalize` is never billed
 - **Test scenarios to add:** contract_gateway_voices_list_matchesopenapi, contract_gateway_normalize_request_matchesopenapi, integration_gateway_normalize_61stcallinminute_rejected429
 
 ### S3-T12: Metrics, tracing, structured logs

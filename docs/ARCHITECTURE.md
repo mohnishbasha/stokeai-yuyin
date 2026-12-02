@@ -659,7 +659,7 @@ Errors: 400 `invalid_request`, 401 `invalid_api_key`, 402 `insufficient_credits`
 
 ### 11.2 `GET /v1/voices`
 
-Query parameters, all optional: `language` (same enum as above, except `auto`), `gender` (string), `style` (string). Response 200: `{ "voices": [ Voice ] }`. `Voice` fields: `id`, `display_name`, `languages` (array), `gender`, `style`, `sample_url`, `visibility`. Private voices appear only for their owner organization. Errors: 401, 429.
+Query parameters, all optional: `language` (same enum as above, except `auto`), `gender` (string), `style` (string). Response 200: `{ "voices": [ Voice ] }`. `Voice` fields: `id`, `display_name`, `languages` (array), `gender`, `style`, `sample_url`, `visibility`. Private voices appear only for their owner organization. Only voices with `public = true` in `config/voices.toml` are listed (dev `fake-` voices never are). `sample_url` is `{YUYIN_PUBLIC_BASE_URL}/samples/{id}.opus`; the clips themselves are published when the first real voice is enabled (owner decision #184). Errors: 401, 422 `unsupported_language` (a `language` filter outside the enum, or `auto`), 429. The endpoint is never billed.
 
 ### 11.3 `GET /v1/voices/{id}`
 
@@ -667,7 +667,7 @@ Path parameter `id`. Response 200: a `Voice`. Errors: 401, 422, 429. An unknown 
 
 ### 11.4 `POST /v1/normalize`
 
-Request: `{ "text": string (1..5000 code points), "language": enum (default "auto") }`. Response 200: `{ "segments": [ { "text": string, "lang": "hi" | "en" } ], "chars": integer }` where `chars` is the billable count of the input. Free of charge; rate limited. Errors: 400, 401, 413, 422 `unsupported_language`, 429.
+Request: `{ "text": string (1..5000 code points), "language": enum (default "auto") }`. Response 200: `{ "segments": [ { "text": string, "lang": "hi" | "en" } ], "chars": integer }` where `chars` is the billable count of the input. Free of charge and never billed: the handler has no access to the ledger or meter. Rate limited to 60 calls per minute per key (sliding window, `ratelimit.rs`, in memory per replica until the Redis counters of Sprint 4); the 61st call returns 429 `rate_limited` with `Retry-After`. Every authenticated call counts, valid or not; unauthenticated calls do not. `chars` is the code point count of the NFC, control-stripped text, which is the sum of the segment spans. Errors: 400, 401, 413, 422 `unsupported_language`, 429.
 
 ### 11.5 `GET /v1/balance`
 
@@ -749,7 +749,7 @@ All endpoints return this body for errors (WebSocket uses the `error` frame with
 | `at_capacity` | 503 | Admission semaphore is full or the node is draining; sent before any audio | Yes, after `Retry-After` |
 | `engine_unavailable` | 503 | Engine not warmed, model failed verification, or workers unavailable | Yes |
 
-Rules: error responses never echo request text. Every error carries `request_id`. 429 and 503 include a `Retry-After` header (seconds). An error that occurs after audio has started cannot change the HTTP status; the connection is terminated and the stream is billed only for delivered segments. Messages are written for developers, are English only, and are stable enough to display but clients should switch on `code`.
+Rules: error responses never echo request text. Every error carries `request_id`. 429 and 503 include a `Retry-After` header (seconds). An error that occurs after audio has started cannot change the HTTP status; the connection is terminated and the stream is billed only for delivered segments. Messages are written for developers, are English only, and are stable enough to display but clients should switch on `code`. The envelope is implemented once in `crates/yuyin-gateway/src/errors.rs` (`ErrorCode`, `ApiError`); handlers return `ApiError` and never build error JSON by hand. `retry_after` appears in the body and the `Retry-After` header for `rate_limited` and `at_capacity`.
 
 ---
 
@@ -1357,7 +1357,7 @@ yuyin-tts/                           (repository root: stokeai-yuyin, see ADR-01
 │   ├── yuyin-audio/   src/{lib.rs,opus.rs,ogg.rs,wav.rs,pcm.rs,stretch.rs}
 │   ├── yuyin-meter/   src/{lib.rs,count.rs,price.rs,reserve.rs,batcher.rs,lua/}
 │   ├── yuyin-licence/ src/{lib.rs,verify.rs,report.rs}
-│   ├── yuyin-gateway/ src/{main.rs,config.rs,auth.rs,admission.rs,drain.rs,rest.rs,ws.rs,voices.rs,usage.rs,metrics.rs,errors.rs}
+│   ├── yuyin-gateway/ src/{main.rs,config.rs,auth.rs,admission.rs,drain.rs,rest.rs,ratelimit.rs,ws.rs,voices.rs,usage.rs,metrics.rs,errors.rs}
 │   │                  tests/{integration/,regression/,smoke/}
 │   └── yuyin-count-wasm/
 ├── migrations/
@@ -1446,6 +1446,9 @@ Environment variables:
 | `YUYIN_CAPACITY_STREAMS` | `8` | from `capacity.toml` | from `capacity.toml` |
 | `YUYIN_DRAIN_TIMEOUT_SECS` | `5` | `120` | `120` |
 | `YUYIN_MAX_TEXT_CHARS` | `5000` | `5000` | `5000` |
+| `YUYIN_VOICES_FILE` | `config/voices.toml` | `config/voices.toml` | `config/voices.toml` (absent file: empty catalogue) |
+| `YUYIN_LICENCES_DIR` | `docs/licences` | `docs/licences` | `docs/licences` |
+| `YUYIN_PUBLIC_BASE_URL` | `http://127.0.0.1:8080` | stage URL | prod URL |
 | `YUYIN_DATABASE_URL` | local | secret | secret |
 | `YUYIN_REDIS_URL` | `redis://127.0.0.1:6379` | secret | secret |
 | `YUYIN_DEV_API_KEY` | set | unset | unset (rejected by build) |
