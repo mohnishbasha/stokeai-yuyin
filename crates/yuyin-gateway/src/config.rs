@@ -77,6 +77,10 @@ pub struct ServeConfig {
     /// measured value, or 8 in dev (ARCHITECTURE section 18).
     #[arg(long, env = "YUYIN_CAPACITY_STREAMS")]
     pub capacity_streams: Option<String>,
+    /// Seconds to wait for active streams after SIGTERM. Unset means 5 in dev and 120 elsewhere
+    /// (ARCHITECTURE section 18, PRD NFR-004).
+    #[arg(long, env = "YUYIN_DRAIN_TIMEOUT_SECS", value_parser = clap::value_parser!(u64).range(1..))]
+    pub drain_timeout_secs: Option<u64>,
 }
 
 impl ServeConfig {
@@ -94,6 +98,16 @@ impl ServeConfig {
         } else {
             EngineKind::Onnx
         })
+    }
+
+    /// How long a drain waits for active streams before cutting them.
+    #[must_use]
+    pub fn drain_timeout(&self) -> std::time::Duration {
+        std::time::Duration::from_secs(self.drain_timeout_secs.unwrap_or(if self.is_dev() {
+            crate::drain::DEV_DRAIN_TIMEOUT_SECS
+        } else {
+            crate::drain::DEFAULT_DRAIN_TIMEOUT_SECS
+        }))
     }
 
     /// Worker pool settings from `YUYIN_WORKER_THREADS`.
@@ -142,6 +156,26 @@ mod tests {
         let explicit = cfg(&["--environment", "dev", "--worker-threads", "3"]).pool_config();
         assert_eq!(explicit.map(|c| c.workers.get()).ok(), Some(3));
         assert!(cfg(&["--worker-threads", "zero"]).pool_config().is_err());
+    }
+
+    #[test]
+    fn unit_gateway_config_draintimeout_defaultsbyenvironmentandoverride() {
+        use std::time::Duration;
+        assert_eq!(cfg(&[]).drain_timeout(), Duration::from_secs(120));
+        assert_eq!(
+            cfg(&["--environment", "prod"]).drain_timeout(),
+            Duration::from_secs(120)
+        );
+        assert_eq!(
+            cfg(&["--environment", "dev"]).drain_timeout(),
+            Duration::from_secs(5)
+        );
+        assert_eq!(
+            cfg(&["--drain-timeout-secs", "7"]).drain_timeout(),
+            Duration::from_secs(7)
+        );
+        assert!(ServeConfig::try_parse_from(["serve", "--drain-timeout-secs", "0"]).is_err());
+        assert!(ServeConfig::try_parse_from(["serve", "--drain-timeout-secs", "x"]).is_err());
     }
 
     #[test]

@@ -740,11 +740,11 @@ Priority convention: p0 means the task is directly required by the sprint gate; 
 - **Spec references:** PRD NFR-004; ARCHITECTURE "Draining"
 - **Description:** SIGTERM handling as specified. `/readyz` returns 503 while draining.
 - **Acceptance criteria:**
-  - [ ] An integration test sends SIGTERM during 20 active streams
-  - [ ] All 20 streams complete
-  - [ ] New requests are refused while draining
-  - [ ] The process exits 0
-  - [ ] `/readyz` returns 503 while draining
+  - [x] An integration test sends SIGTERM during 20 active streams
+  - [x] All 20 streams complete
+  - [x] New requests are refused while draining
+  - [x] The process exits 0
+  - [x] `/readyz` returns 503 while draining
 - **Test scenarios to add:** integration_gateway_drain_sigtermduring20streams_allcomplete, integration_gateway_drain_newrequest_refused, integration_gateway_drain_readyz_returns503
 
 ### S3-T11: Voices and normalise endpoints
@@ -826,7 +826,7 @@ Priority convention: p0 means the task is directly required by the sprint gate; 
 - **Acceptance criteria:**
   - [ ] `make image && make up && make smoke` passes with `ENGINE=onnx`
   - [x] The models layer digest does not change when only Rust code changes
-  - [x] `yuyin-gateway healthcheck` exits 0 only when ready (`/readyz`; real readiness gating arrives with S3-T10)
+  - [x] `yuyin-gateway healthcheck` exits 0 only when ready (`/readyz`, which answers 503 while draining, S3-T10)
   - Status: `make image && make up && make smoke` passes with `ENGINE=fake`. The `ENGINE=onnx` criterion above is blocked by owner decision #184 (no engine chosen, `config/models.sha256` empty); scenario e2e_image_full_makeupsmoke_onnxpasses is Deferred in TEST_PLAN SC-44.
 - **Test scenarios to add:** e2e_image_full_makeupsmoke_onnxpasses, integration_image_modelslayer_rustonlychange_digestunchanged, unit_gateway_healthcheck_notready_exitsnonzero
 

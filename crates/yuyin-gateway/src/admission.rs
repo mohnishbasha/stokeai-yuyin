@@ -24,8 +24,9 @@ use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 use tokio::time::Instant;
 
 use crate::config::ServeConfig;
+use crate::drain::Drain;
 use crate::speech::{
-    at_capacity, PolicyFuture, SpeechContext, SpeechPolicy, StreamOutcome, StreamPermit,
+    at_capacity, draining, PolicyFuture, SpeechContext, SpeechPolicy, StreamOutcome, StreamPermit,
 };
 
 /// Smallest `Retry-After` in seconds (ARCHITECTURE section 8).
@@ -44,18 +45,19 @@ pub const DEV_CAPACITY_STREAMS: usize = 8;
 /// retry hint inside the 1 to 10 s clamp. Replace it with a measured value when S3-T13 reports one.
 pub const ESTIMATED_AUDIO_MS_PER_CHAR: u64 = 70;
 
-/// Why a request was turned away. T12 labels `yuyin_rejected_total` with [`Self::label`];
-/// T10 adds a draining reason.
+/// Why a request was turned away. T12 labels `yuyin_rejected_total` with [`Self::label`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RejectReason {
     /// Every admission slot was taken.
     AtCapacity,
     /// The worker queue was full after admission.
     QueueFull,
+    /// The node is draining (S3-T10) and admits nothing.
+    Draining,
 }
 
 impl RejectReason {
-    const ALL: [Self; 2] = [Self::AtCapacity, Self::QueueFull];
+    const ALL: [Self; 3] = [Self::AtCapacity, Self::QueueFull, Self::Draining];
 
     /// Metric label value.
     #[must_use]
@@ -64,6 +66,7 @@ impl RejectReason {
         match self {
             Self::AtCapacity => "at_capacity",
             Self::QueueFull => "queue_full",
+            Self::Draining => "draining",
         }
     }
 
@@ -71,6 +74,7 @@ impl RejectReason {
         match self {
             Self::AtCapacity => 0,
             Self::QueueFull => 1,
+            Self::Draining => 2,
         }
     }
 }
@@ -218,6 +222,7 @@ struct Shared {
     active: Mutex<HashMap<u64, ActiveStream>>,
     next_id: AtomicU64,
     rejected: [AtomicU64; RejectReason::ALL.len()],
+    drain: Drain,
 }
 
 /// The admission controller. Clones share state.
@@ -237,6 +242,7 @@ impl Admission {
                 active: Mutex::new(HashMap::new()),
                 next_id: AtomicU64::new(0),
                 rejected: std::array::from_fn(|_| AtomicU64::new(0)),
+                drain: Drain::new(),
             }),
         }
     }
@@ -296,6 +302,12 @@ impl Admission {
         self.shared.rejected[reason.index()].load(Ordering::Relaxed)
     }
 
+    /// The drain state this controller honours: once draining, nothing more is admitted.
+    #[must_use]
+    pub fn drain(&self) -> &Drain {
+        &self.shared.drain
+    }
+
     /// `Retry-After` for a rejection now: the median estimated remaining time of active
     /// streams, clamped to 1 to 10 s.
     #[must_use]
@@ -318,9 +330,21 @@ impl Admission {
 
     fn admit(&self, chars: usize) -> Result<Box<dyn StreamPermit>, crate::errors::ApiError> {
         let Ok(slot) = Arc::clone(&self.shared.slots).try_acquire_owned() else {
+            if self.shared.drain.is_draining() {
+                self.record_rejection(RejectReason::Draining);
+                return Err(draining(self.retry_after_secs()));
+            }
             self.record_rejection(RejectReason::AtCapacity);
             return Err(at_capacity(self.retry_after_secs()));
         };
+        // Checked after the slot is taken: the drain wait reads the held slots, so a request
+        // that gets past this check is counted by the wait, and one that does not gives its
+        // slot back before it was ever active.
+        if self.shared.drain.is_draining() {
+            drop(slot);
+            self.record_rejection(RejectReason::Draining);
+            return Err(draining(self.retry_after_secs()));
+        }
         let id = self.shared.next_id.fetch_add(1, Ordering::Relaxed);
         let per_char = Duration::from_millis(ESTIMATED_AUDIO_MS_PER_CHAR);
         let estimated = per_char.saturating_mul(u32::try_from(chars).unwrap_or(u32::MAX));
@@ -585,6 +609,29 @@ mod tests {
         assert_eq!(a.rejected(RejectReason::QueueFull), 0);
         assert!((RETRY_AFTER_MIN_SECS..=RETRY_AFTER_MAX_SECS).contains(&a.retry_after_secs()));
         let _ = err;
+    }
+
+    // DR-02: a draining node admits nothing, counts the refusal and reserves nothing.
+    #[tokio::test]
+    async fn unit_gateway_admission_draining_refusesandcounts() {
+        let a = Admission::new(4);
+        let held = a.begin(&ctx(1)).await.unwrap();
+        a.drain().drain(|| 1, Duration::ZERO).await;
+        assert!(a.drain().is_draining());
+        let err = a.begin(&ctx(1)).await.err().unwrap();
+        assert_eq!(err.code(), crate::errors::ErrorCode::AtCapacity);
+        assert_eq!(a.rejected(RejectReason::Draining), 1);
+        assert_eq!(a.rejected(RejectReason::AtCapacity), 0);
+        assert_eq!(
+            a.snapshot().active,
+            1,
+            "only the running stream holds a slot"
+        );
+        drop(held);
+        let err = a.begin(&ctx(1)).await.err().unwrap();
+        assert_eq!(err.code(), crate::errors::ErrorCode::AtCapacity);
+        assert_eq!(a.rejected(RejectReason::Draining), 2);
+        assert_eq!(a.snapshot().active, 0);
     }
 
     // ---- integration through the router

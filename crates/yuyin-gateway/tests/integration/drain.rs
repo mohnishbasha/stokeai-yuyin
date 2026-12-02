@@ -1,4 +1,4 @@
-//! Graceful draining, end to end (S3-T10, docs/TEST_PLAN.md section 6.12, DR-01 to DR-08, DR-14
+//! Graceful draining, end to end (S3-T10, `docs/TEST_PLAN.md` section 6.12, DR-01 to DR-08, DR-14
 //! to DR-18).
 //!
 //! Each test starts the real `yuyin-gateway` binary on an OS-assigned port, holds streams open,
@@ -10,6 +10,8 @@
 //! Never weaken these tests (AGENTS.md): they are the NEVER-WEAKEN scenarios of NFR-004.
 
 #![cfg(feature = "dev-key")]
+// Test code: a failed expectation is the failure.
+#![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use std::io::{BufRead, BufReader};
 use std::net::SocketAddr;
@@ -223,7 +225,7 @@ async fn send_raw(addr: SocketAddr, request: &[u8]) -> Raw {
 fn speech_request(text: &str) -> String {
     let body = format!(r#"{{"text":"{text}","voice":"fake-hi","format":"pcm"}}"#);
     format!(
-        "POST /v1/speech HTTP/1.1\r\nHost: t\r\nConnection: close\r\nAuthorization: Bearer {DEV_KEY}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
+        "POST /v1/speech HTTP/1.1\r\nHost: t\r\nConnection: close\r\nTE: trailers\r\nAuthorization: Bearer {DEV_KEY}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
         body.len()
     )
 }
@@ -344,7 +346,7 @@ async fn integration_gateway_drain_newrequest_refused() {
     assert!(body.contains("at_capacity"), "{body}");
 
     let upgrade = format!(
-        "GET /v1/speech/stream HTTP/1.1\r\nHost: t\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nAuthorization: Bearer {DEV_KEY}\r\n\r\n"
+        "GET /v1/speech/stream HTTP/1.1\r\nHost: t\r\nConnection: Upgrade, close\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nAuthorization: Bearer {DEV_KEY}\r\n\r\n"
     );
     let refused_ws = send_raw(gateway.addr, upgrade.as_bytes()).await;
     assert_eq!(refused_ws.status, 503, "{}", refused_ws.head);

@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use axum::{
     body::Bytes,
-    extract::rejection::BytesRejection,
+    extract::{rejection::BytesRejection, State},
     http::StatusCode,
     middleware,
     routing::{get, post},
@@ -22,6 +22,7 @@ use yuyin_text::{Lang, LanguageHint, NormaliseOptions, TextError};
 
 use crate::admission::Admission;
 use crate::auth::{self, KeyVerifier};
+use crate::drain::Drain;
 use crate::errors::{ApiError, ErrorCode};
 use crate::ratelimit::{self, RateLimiter};
 use crate::speech::{self, AllowAll, SpeechPolicy};
@@ -60,6 +61,9 @@ pub struct AppState {
     pub max_text_chars: usize,
     /// Limits and timeouts of `GET /v1/speech/stream` (S3-T08).
     pub ws: WsLimits,
+    /// Draining state (S3-T10): `/readyz` answers 503 once it is set. Shared with the admission
+    /// controller when one is installed, so one flag stops admission and fails readiness.
+    pub drain: Drain,
 }
 
 impl AppState {
@@ -88,6 +92,7 @@ impl AppState {
             allow_dev_voices: false,
             max_text_chars: yuyin_text::DEFAULT_MAX_CHARS,
             ws: WsLimits::default(),
+            drain: Drain::new(),
         }
     }
 
@@ -111,6 +116,7 @@ impl AppState {
     #[must_use]
     pub fn with_admission(mut self, admission: Admission) -> Self {
         self.policy = Arc::new(admission.clone());
+        self.drain = admission.drain().clone();
         self.admission = Some(admission);
         self
     }
@@ -170,10 +176,14 @@ pub fn router(state: AppState) -> Router {
         .with_state(state)
 }
 
-/// Readiness: 200 for now. No auth.
-// TODO(#50): 503 until the model is warmed and while draining (ARCHITECTURE 11.7, S3-T10).
-async fn readyz() -> (StatusCode, &'static str) {
-    (StatusCode::OK, "ok")
+/// Readiness: 503 while draining (S3-T10), otherwise 200. No auth.
+// TODO(#50): also 503 until the model is warmed (ARCHITECTURE 11.7).
+async fn readyz(State(state): State<AppState>) -> (StatusCode, &'static str) {
+    if state.drain.is_draining() {
+        (StatusCode::SERVICE_UNAVAILABLE, "draining")
+    } else {
+        (StatusCode::OK, "ok")
+    }
 }
 
 /// Liveness: 200 while the process runs. No auth.
@@ -417,6 +427,22 @@ mod tests {
     #[tokio::test]
     async fn test_rest_readyz_get_returns_200() {
         let (status, _, _) = send(&app(), Method::GET, "/readyz", None, None).await;
+        assert_eq!(status, StatusCode::OK);
+    }
+
+    // DR-01: readiness flips to 503 once draining; liveness does not.
+    #[tokio::test]
+    async fn unit_gateway_rest_readyz_draining_returns503() {
+        let state = state();
+        let app = router(state.clone());
+        let (status, _, _) = send(&app, Method::GET, "/readyz", None, None).await;
+        assert_eq!(status, StatusCode::OK);
+        let outcome = state.drain.drain(|| 0, std::time::Duration::ZERO).await;
+        assert_eq!(outcome, crate::drain::DrainOutcome::Completed);
+        let (status, _, body) = send(&app, Method::GET, "/readyz", None, None).await;
+        assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(&body[..], b"draining");
+        let (status, _, _) = send(&app, Method::GET, "/healthz", None, None).await;
         assert_eq!(status, StatusCode::OK);
     }
 

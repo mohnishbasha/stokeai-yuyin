@@ -38,12 +38,13 @@ use yuyin_gateway::pipeline::{EncodedEvent, EncodedStream, StreamInput};
 use yuyin_text::segment::LATER_SEGMENT_MAX_CP;
 use yuyin_text::{LanguageHint, NormaliseOptions, Segment, TextError};
 
+use crate::admission::{Admission, RejectReason, RETRY_AFTER_MIN_SECS};
 use crate::auth::{self, KeyVerifier, Principal};
 use crate::errors::{new_request_id, ApiError, ErrorCode};
 use crate::rest::{text_error, AppState};
 use crate::speech::{
-    engine_unavailable, pipeline_error, stream_error, stream_error_kind, visible, AudioFormat,
-    SpeechContext, StreamOutcome, StreamPermit, Termination,
+    draining, engine_unavailable, pipeline_error, stream_error, stream_error_kind, visible,
+    AudioFormat, SpeechContext, StreamOutcome, StreamPermit, Termination,
 };
 
 /// Route path of the endpoint.
@@ -73,6 +74,8 @@ const CLOSE_NORMAL: u16 = 1000;
 const CLOSE_PROTOCOL: u16 = 1002;
 const CLOSE_POLICY: u16 = 1008;
 const CLOSE_INTERNAL: u16 = 1011;
+/// Close code 1012, service restart: the stream was cut at the drain deadline (S3-T10).
+const CLOSE_RESTART: u16 = 1012;
 
 const BINARY_MESSAGE: &str = "Messages must be JSON text frames.";
 
@@ -212,6 +215,17 @@ pub async fn upgrade(
     headers: HeaderMap,
     socket: WebSocketUpgrade,
 ) -> Response {
+    // A draining node upgrades nothing, so a refused client sees a plain 503 and no frames.
+    if state.drain.is_draining() {
+        if let Some(admission) = &state.admission {
+            admission.record_rejection(RejectReason::Draining);
+        }
+        let retry_after = state
+            .admission
+            .as_ref()
+            .map_or(RETRY_AFTER_MIN_SECS, Admission::retry_after_secs);
+        return draining(retry_after).into_response();
+    }
     let principal = if headers.contains_key(header::AUTHORIZATION) {
         match auth::authenticate(&headers, state.verifier.as_ref()) {
             Ok(principal) => Some(principal),
@@ -462,6 +476,7 @@ impl Conn {
         );
         ping.set_missed_tick_behavior(MissedTickBehavior::Delay);
         let mut idle = Instant::now() + self.limits.idle_timeout;
+        let drain = live.state.drain.clone();
         loop {
             // The handlers below run after these futures are dropped, so they may use the
             // socket. While a handler awaits a write, nothing is read from the synthesis
@@ -475,6 +490,13 @@ impl Conn {
                 () = sleep_until(idle), if !live.ended => {
                     live.guard.end(Termination::Disconnected);
                     self.close(CLOSE_NORMAL, "idle_timeout").await;
+                    return Err(Over);
+                }
+                () = drain.cut_requested() => {
+                    // Settled for the segments delivered so far, like any aborted stream.
+                    tracing::warn!(request_id = live.request_id, "websocket stream cut at the drain deadline");
+                    live.guard.end(Termination::Aborted);
+                    self.close(CLOSE_RESTART, "draining").await;
                     return Err(Over);
                 }
                 _ = ping.tick() => {

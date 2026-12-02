@@ -114,7 +114,7 @@ async fn run(cli: Cli, shutdown: impl Future<Output = ()> + Send + 'static) -> a
     let cfg = serve_config(cli);
     let (state, pool) = load_state(&cfg)?;
     let listener = TcpListener::bind(cfg.bind).await?;
-    let served = serve(listener, state, shutdown).await;
+    let served = serve(listener, state, shutdown, cfg.drain_timeout()).await;
     if let Some(pool) = pool {
         // Joins the worker threads, so it must not run on the async runtime.
         let _ = tokio::task::spawn_blocking(move || pool.shutdown()).await;
@@ -162,16 +162,54 @@ fn load_state(cfg: &config::ServeConfig) -> anyhow::Result<(rest::AppState, Opti
     }
 }
 
-/// Serves the router on `listener` until `shutdown` resolves.
+/// How long open connections get to close once a drain has finished, before the process stops
+/// waiting for them.
+const CONNECTION_CLOSE_GRACE: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// Serves the router on `listener`. When `shutdown` resolves the node drains (S3-T10): the
+/// listener stays open while `/readyz` answers 503 and new streams are refused, up to
+/// `drain_timeout` for the active ones. Only then does the server stop accepting and close.
+///
+/// Axum's own graceful shutdown starts when the future handed to it resolves, and from then on
+/// it refuses connections, so the whole drain runs inside that future. It also cannot see
+/// upgraded `WebSockets`; the admission slots, which every stream holds, are what the drain counts.
 async fn serve(
     listener: TcpListener,
     state: rest::AppState,
     shutdown: impl Future<Output = ()> + Send + 'static,
+    drain_timeout: std::time::Duration,
 ) -> anyhow::Result<()> {
     tracing::info!(bind = %listener.local_addr()?, version = LONG_VERSION, "gateway listening");
-    axum::serve(listener, rest::router(state))
-        .with_graceful_shutdown(shutdown)
-        .await?;
+    let drain = state.drain.clone();
+    let admission = state.admission.clone();
+    let (drained_tx, drained_rx) = tokio::sync::oneshot::channel::<()>();
+    let shutdown_done = async move {
+        shutdown.await;
+        let active = || admission.as_ref().map_or(0, |a| a.snapshot().active);
+        tracing::info!(
+            streams = active(),
+            timeout_secs = drain_timeout.as_secs(),
+            "draining: readiness is now 503 and no new streams are admitted"
+        );
+        match drain.drain(active, drain_timeout).await {
+            drain::DrainOutcome::Completed => tracing::info!("drain complete"),
+            drain::DrainOutcome::Cut { streams } => {
+                tracing::warn!(streams, "drain ended with streams cut");
+            }
+        }
+        let _ = drained_tx.send(());
+    };
+    let app = axum::serve(listener, rest::router(state)).with_graceful_shutdown(shutdown_done);
+    tokio::select! {
+        result = app => result?,
+        () = async {
+            if drained_rx.await.is_ok() {
+                tokio::time::sleep(CONNECTION_CLOSE_GRACE).await;
+            } else {
+                std::future::pending::<()>().await;
+            }
+        } => tracing::warn!("connections still open after the drain, exiting"),
+    }
     Ok(())
 }
 
@@ -184,7 +222,7 @@ fn serve_config(cli: Cli) -> config::ServeConfig {
 }
 
 /// Registers the Ctrl-C and SIGTERM handlers now and returns a future that resolves on
-/// either. Draining arrives in Sprint 3.
+/// either. `serve` turns the signal into a drain.
 fn shutdown_signal() -> std::io::Result<impl Future<Output = ()>> {
     #[cfg(unix)]
     let mut term = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())?;
@@ -211,6 +249,8 @@ fn shutdown_signal() -> std::io::Result<impl Future<Output = ()>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const TEST_DRAIN_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(1);
 
     #[test]
     fn test_main_version_includes_package_version() {
@@ -241,9 +281,14 @@ mod tests {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
         let (tx, rx) = tokio::sync::oneshot::channel::<()>();
-        let server = tokio::spawn(serve(listener, rest::test_support::state(), async {
-            let _ = rx.await;
-        }));
+        let server = tokio::spawn(serve(
+            listener,
+            rest::test_support::state(),
+            async {
+                let _ = rx.await;
+            },
+            TEST_DRAIN_TIMEOUT,
+        ));
         let mut stream = tokio::net::TcpStream::connect(addr).await.unwrap();
         stream
             .write_all(b"GET /healthz HTTP/1.1\r\nHost: test\r\nConnection: close\r\n\r\n")
@@ -261,9 +306,14 @@ mod tests {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
         let (tx, rx) = tokio::sync::oneshot::channel::<()>();
-        let server = tokio::spawn(serve(listener, rest::test_support::state(), async {
-            let _ = rx.await;
-        }));
+        let server = tokio::spawn(serve(
+            listener,
+            rest::test_support::state(),
+            async {
+                let _ = rx.await;
+            },
+            TEST_DRAIN_TIMEOUT,
+        ));
         healthcheck(addr).await.unwrap();
         tx.send(()).unwrap();
         server.await.unwrap().unwrap();
@@ -274,9 +324,14 @@ mod tests {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let port = listener.local_addr().unwrap().port();
         let (tx, rx) = tokio::sync::oneshot::channel::<()>();
-        let server = tokio::spawn(serve(listener, rest::test_support::state(), async {
-            let _ = rx.await;
-        }));
+        let server = tokio::spawn(serve(
+            listener,
+            rest::test_support::state(),
+            async {
+                let _ = rx.await;
+            },
+            TEST_DRAIN_TIMEOUT,
+        ));
         healthcheck(std::net::SocketAddr::from(([0, 0, 0, 0], port)))
             .await
             .unwrap();

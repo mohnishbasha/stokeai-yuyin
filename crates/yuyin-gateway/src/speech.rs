@@ -48,6 +48,7 @@ use yuyin_text::{LanguageHint, NormaliseOptions, Segment};
 
 use crate::admission::{RejectReason, RETRY_AFTER_MIN_SECS};
 use crate::auth::Principal;
+use crate::drain::Drain;
 use crate::errors::{new_request_id, ApiError, ErrorCode};
 use crate::rest::{body_error, text_error, AppState};
 
@@ -212,6 +213,16 @@ pub(crate) fn at_capacity(retry_after: u64) -> ApiError {
     .with_retry_after(retry_after)
 }
 
+/// 503 `at_capacity` for a node that is draining (ARCHITECTURE section 8: the error table lists
+/// both causes under the one code). Sent before any audio.
+pub(crate) fn draining(retry_after: u64) -> ApiError {
+    ApiError::new(
+        ErrorCode::AtCapacity,
+        "The server is draining and admits no new streams. Retry after the delay.",
+    )
+    .with_retry_after(retry_after)
+}
+
 /// A full worker queue: counted, and answered with the admission controller's `Retry-After`
 /// (the minimum when no controller is installed).
 fn queue_full(state: &AppState) -> ApiError {
@@ -342,15 +353,43 @@ fn trailers(billed: usize, ttfa: Option<Duration>) -> HeaderMap {
     map
 }
 
-/// Feeds the body until the stream ends or the client leaves. `initial` holds what arrived
-/// while the status line was waiting; `ended` says the stream already finished.
+/// How long a cut stream waits to queue its abort marker for a client that is not reading.
+const CUT_NOTICE_WAIT: Duration = Duration::from_secs(2);
+
+/// Feeds the body until the stream ends, the client leaves, or the drain deadline cuts it.
+/// `initial` holds what arrived while the status line was waiting; `ended` says the stream
+/// already finished.
+#[allow(clippy::too_many_arguments)] // one spawn site; a bundle struct would only rename them
 async fn pump(
-    mut stream: EncodedStream,
+    stream: EncodedStream,
     tx: mpsc::Sender<Part>,
     mut settlement: Settlement,
     initial: Vec<Bytes>,
     ended: bool,
     request_id: String,
+    started: Instant,
+    drain: Drain,
+) {
+    tokio::select! {
+        () = pump_stream(stream, &tx, &mut settlement, initial, ended, &request_id, started) => {}
+        // Selected against the whole pump, so a client that stopped reading cannot hide the
+        // cut. The pump is dropped first, which drops the stream and cancels synthesis; the
+        // permit settles for the segments delivered so far (`Aborted` bills only those).
+        () = drain.cut_requested() => {
+            tracing::warn!(request_id, "speech stream cut at the drain deadline");
+            settlement.end(Termination::Aborted);
+            let _ = tokio::time::timeout(CUT_NOTICE_WAIT, tx.send(Part::Abort)).await;
+        }
+    }
+}
+
+async fn pump_stream(
+    mut stream: EncodedStream,
+    tx: &mpsc::Sender<Part>,
+    settlement: &mut Settlement,
+    initial: Vec<Bytes>,
+    ended: bool,
+    request_id: &str,
     started: Instant,
 ) {
     for bytes in initial {
@@ -608,6 +647,7 @@ async fn serve(
         ended,
         request_id.to_owned(),
         admitted,
+        state.drain.clone(),
     ));
     *response.body_mut() = Body::new(SpeechBody { rx });
     Ok(response)
