@@ -700,7 +700,7 @@ Priority convention: p0 means the task is directly required by the sprint gate; 
 - **Description:** Implement as in the contract. The status line and headers are sent only after admission succeeds and the first audio chunk is ready or 300 ms have passed, whichever is first, so pre-audio failures can still return a proper error status. Trailers carry billed characters and time to first audio.
 - **Acceptance criteria:**
   - [x] Scenario tests exist for every error code
-  - [x] `curl --no-buffer` shows bytes arriving before synthesis completes for a 1,000 character input
+  - [ ] `curl --no-buffer` shows bytes arriving before synthesis completes for a 1,000 character input
   - [x] Headers are sent only after admission and first chunk or 300 ms
   - [x] Trailers carry billed characters and time to first audio
 - **Test scenarios to add:** integration_gateway_speech_longinput_bytesarriveBeforeCompletion, integration_gateway_speech_eachErrorCode_returnsContractedResponse, integration_gateway_speech_trailers_billedcharsandttfapresent
