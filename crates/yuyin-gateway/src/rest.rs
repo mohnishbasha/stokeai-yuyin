@@ -96,6 +96,7 @@ impl AppState {
 
     /// Replaces the speech policy (credit reservation, admission, settlement).
     #[must_use]
+    #[allow(dead_code)] // for policies other than admission (credit reservation, tests)
     pub fn with_policy(mut self, policy: Arc<dyn SpeechPolicy>) -> Self {
         self.policy = policy;
         self

@@ -101,6 +101,7 @@ impl AudioFormat {
 
 /// What a policy learns about a request before audio starts.
 #[derive(Debug, Clone, Copy)]
+#[allow(dead_code)] // admission reads `chars`; T12 metrics and the ledger read the rest
 pub struct SpeechContext<'a> {
     /// Id of the authenticated key.
     pub key_id: &'a str,
