@@ -54,6 +54,10 @@ pub type AudioSink = Box<dyn FnMut(&[f32]) -> Result<(), SinkClosed> + Send>;
 /// unless the job is dropped unrun at shutdown.
 pub type JobDone = Box<dyn FnOnce(JobOutcome) + Send>;
 
+/// Called on the worker thread just before the engine starts a job (not for a job skipped
+/// because it was cancelled while queued). The gateway uses it to end the queue-wait span.
+pub type JobStart = Box<dyn FnOnce() + Send>;
+
 /// Pool settings.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PoolConfig {
@@ -187,6 +191,8 @@ pub struct Job {
     pub sink: AudioSink,
     /// Receives the outcome.
     pub done: JobDone,
+    /// Called on the worker thread when the engine is about to run, if set.
+    pub on_start: Option<JobStart>,
 }
 
 impl fmt::Debug for Job {
@@ -310,6 +316,7 @@ fn run_job(inner: &Inner, job: Job) -> bool {
         cancel,
         mut sink,
         done,
+        on_start,
     } = job;
     if cancel.is_cancelled() {
         drop(sink);
@@ -317,6 +324,9 @@ fn run_job(inner: &Inner, job: Job) -> bool {
     }
     inner.busy.fetch_add(1, Ordering::AcqRel);
     let result = panic::catch_unwind(AssertUnwindSafe(|| {
+        if let Some(on_start) = on_start {
+            on_start();
+        }
         inner
             .engine
             .synthesise(&segment, &voice, &opts, &cancel, &mut *sink)
@@ -610,6 +620,7 @@ mod tests {
             done: Box::new(move |outcome| {
                 let _ = tx.send(outcome);
             }),
+            on_start: None,
         }
     }
 
@@ -796,6 +807,42 @@ mod tests {
             rx.recv_timeout(WAIT).unwrap(),
             JobOutcome::Finished(_)
         ));
+    }
+
+    #[test]
+    fn unit_engine_pool_onstart_runsbeforeengineandnotforcancelled() {
+        let pool = WorkerPool::start(Arc::new(FakeEngine::default()), PoolConfig::new(1)).unwrap();
+        let started = Arc::new(AtomicUsize::new(0));
+        let (tx, rx) = mpsc::channel();
+        let counter = Arc::clone(&started);
+        pool.handle()
+            .try_submit(Job {
+                on_start: Some(Box::new(move || {
+                    counter.fetch_add(1, Ordering::AcqRel);
+                })),
+                ..job("a", CancellationToken::new(), tx)
+            })
+            .unwrap();
+        assert!(matches!(
+            rx.recv_timeout(WAIT).unwrap(),
+            JobOutcome::Finished(_)
+        ));
+        assert_eq!(started.load(Ordering::Acquire), 1);
+
+        let cancelled = CancellationToken::new();
+        cancelled.cancel();
+        let (tx, rx) = mpsc::channel();
+        let counter = Arc::clone(&started);
+        pool.handle()
+            .try_submit(Job {
+                on_start: Some(Box::new(move || {
+                    counter.fetch_add(1, Ordering::AcqRel);
+                })),
+                ..job("b", cancelled, tx)
+            })
+            .unwrap();
+        assert_eq!(rx.recv_timeout(WAIT).unwrap(), JobOutcome::Cancelled);
+        assert_eq!(started.load(Ordering::Acquire), 1);
     }
 
     #[test]

@@ -8,8 +8,9 @@
 //! every path: normal end, error, client disconnect, a dropped handler future, an aborted
 //! task and a panic that unwinds. [`StreamPermit::settle`] only consumes it.
 //!
-//! Drain (S3-T10) and metrics (S3-T12) read [`Admission::snapshot`] and
-//! [`Admission::rejected`]; this module neither drains nor exports metrics.
+//! Drain (S3-T10) and metrics read [`Admission::snapshot`] and [`Admission::rejected`]; this
+//! module neither drains nor exports metrics. `metrics::Metrics::render` reads both at scrape
+//! time, so the gauges and the rejection counters always match the controller.
 //!
 //! `capacity_streams` comes from `config/capacity.toml` (written by the benchmark harness, never
 //! by hand) keyed by instance class, and `YUYIN_CAPACITY_STREAMS` overrides it
@@ -55,11 +56,10 @@ pub enum RejectReason {
 }
 
 impl RejectReason {
-    const ALL: [Self; 2] = [Self::AtCapacity, Self::QueueFull];
+    pub(crate) const ALL: [Self; 2] = [Self::AtCapacity, Self::QueueFull];
 
     /// Metric label value.
     #[must_use]
-    #[allow(dead_code)] // read by drain (S3-T10) and metrics (S3-T12)
     pub fn label(self) -> &'static str {
         match self {
             Self::AtCapacity => "at_capacity",
@@ -76,7 +76,6 @@ impl RejectReason {
 }
 
 /// Point-in-time reading for drain and metrics.
-#[allow(dead_code)] // read by drain (S3-T10) and metrics (S3-T12)
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct AdmissionSnapshot {
     /// Streams holding a permit now (`yuyin_active_streams`).
@@ -212,7 +211,6 @@ struct ActiveStream {
 }
 
 struct Shared {
-    #[allow(dead_code)] // read by drain (S3-T10) and metrics (S3-T12)
     capacity: usize,
     slots: Arc<Semaphore>,
     active: Mutex<HashMap<u64, ActiveStream>>,
@@ -280,7 +278,6 @@ impl Admission {
 
     /// Streams now holding a permit, and the capacity. Read by drain (T10) and metrics (T12).
     #[must_use]
-    #[allow(dead_code)] // read by drain (S3-T10) and metrics (S3-T12)
     pub fn snapshot(&self) -> AdmissionSnapshot {
         let capacity = self.shared.capacity;
         AdmissionSnapshot {
@@ -291,7 +288,6 @@ impl Admission {
 
     /// Requests turned away for `reason` since start. Read by metrics (T12).
     #[must_use]
-    #[allow(dead_code)] // read by drain (S3-T10) and metrics (S3-T12)
     pub fn rejected(&self, reason: RejectReason) -> u64 {
         self.shared.rejected[reason.index()].load(Ordering::Relaxed)
     }

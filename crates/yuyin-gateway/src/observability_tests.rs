@@ -11,9 +11,8 @@
 )]
 
 use std::collections::HashMap;
-use std::io;
 use std::net::SocketAddr;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::Arc;
 use std::time::Duration;
 
 use axum::body::Body;
@@ -25,7 +24,6 @@ use serde_json::{json, Value};
 use tokio::net::TcpListener;
 use tokio_tungstenite::tungstenite::{client::IntoClientRequest, Message};
 use tower::ServiceExt;
-use tracing_subscriber::layer::SubscriberExt;
 use yuyin_engine::fake::{FakeConfig, FakeEngine};
 use yuyin_engine::pool::{PoolConfig, WorkerPool};
 use yuyin_engine::registry::VoiceRegistry;
@@ -294,10 +292,10 @@ async fn security_gateway_logs_infolevel_noRequestText() {
 
 #[tokio::test]
 async fn integration_gateway_logs_debuglogtext_onlywhenenabled() {
-    let marker = "Zqxjvkdebugon";
+    let marker = "Qvdbgonmark";
     let off = Rig::new(8, false);
     read_all(
-        off.post(&json!({ "text": "Zqxjvkdebugoff", "voice": "hi-f-one", "format": "pcm" }))
+        off.post(&json!({ "text": "Qvdbgoffmark", "voice": "hi-f-one", "format": "pcm" }))
             .await,
     )
     .await;
@@ -316,7 +314,7 @@ async fn integration_gateway_logs_debuglogtext_onlywhenenabled() {
     );
     assert!(!events
         .iter()
-        .any(|e| e.text.to_lowercase().contains("zqxjvkdebugoff")));
+        .any(|e| e.text.to_lowercase().contains("qvdbgoffmark")));
 }
 
 // ---- RS-60, RS-28: the scrape ----
@@ -367,7 +365,10 @@ async fn integration_gateway_metrics_scrape_allnamedmetricspresent() {
         let count = value_of(
             &body,
             "yuyin_ttfa_seconds_count",
-            &[&format!("voice=\"{voice}\""), &format!("format=\"{format}\"")],
+            &[
+                &format!("voice=\"{voice}\""),
+                &format!("format=\"{format}\""),
+            ],
         );
         assert!(count.is_some_and(|c| c >= 1.0), "{voice} {format}\n{body}");
     }
@@ -375,7 +376,11 @@ async fn integration_gateway_metrics_scrape_allnamedmetricspresent() {
     assert!(value_of(&body, "yuyin_rtf_count", &[]).is_some_and(|c| c >= 1.0));
     assert!(value_of(&body, "yuyin_rtf_bucket", &["le=\"1\""]).is_some());
     for labels in [
-        ["endpoint=\"speech\"", "status=\"200\"", "error_code=\"none\""],
+        [
+            "endpoint=\"speech\"",
+            "status=\"200\"",
+            "error_code=\"none\"",
+        ],
         [
             "endpoint=\"speech\"",
             "status=\"422\"",
@@ -552,52 +557,28 @@ fn spans_of_request(id: &str) -> Vec<String> {
         .collect()
 }
 
-/// Log writer that keeps everything in memory.
-#[derive(Clone, Default)]
-struct Buffer(Arc<Mutex<Vec<u8>>>);
-
-impl io::Write for Buffer {
-    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-        self.0
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .extend_from_slice(bytes);
-        Ok(bytes.len())
-    }
-    fn flush(&mut self) -> io::Result<()> {
-        Ok(())
-    }
-}
-
-impl tracing_subscriber::fmt::MakeWriter<'_> for Buffer {
-    type Writer = Buffer;
-    fn make_writer(&self) -> Buffer {
-        self.clone()
-    }
-}
-
+/// The JSON log layer is part of the process-wide capture (a second subscriber would split
+/// span and event handling across dispatchers), so this reads the lines of its own request.
 #[tokio::test]
 async fn integration_gateway_logs_json_carriesrequestid() {
     let rig = Rig::new(4, false);
-    let buffer = Buffer::default();
-    let subscriber =
-        tracing_subscriber::registry().with(telemetry::fmt_layer(true, buffer.clone()));
-    let _guard = tracing::subscriber::set_default(subscriber);
     let res = rig
         .post(&json!({ "text": "Hello there.", "voice": "hi-f-one", "format": "pcm" }))
         .await;
     let header_id = res.headers()["x-request-id"].to_str().unwrap().to_owned();
     read_all(res).await;
-    let text = String::from_utf8(buffer.0.lock().unwrap().clone()).unwrap();
-    let lines: Vec<Value> = text
+    let all = telemetry::testing::json_output();
+    let lines: Vec<Value> = all
         .lines()
         .map(|l| serde_json::from_str(l).unwrap())
+        .filter(|l: &Value| l["span"]["request_id"] == header_id.as_str())
         .collect();
     let completed = lines
         .iter()
         .find(|l| l["fields"]["message"] == "request completed")
-        .unwrap_or_else(|| panic!("no completion line in {text}"));
-    assert_eq!(completed["span"]["request_id"], header_id.as_str());
+        .unwrap_or_else(|| panic!("no completion line for {header_id} in {all}"));
     assert_eq!(completed["fields"]["status"], 200);
-    assert!(!text.to_lowercase().contains("hello there"));
+    assert!(completed["span"]["key_id"].is_string());
+    let own = serde_json::to_string(&lines).unwrap();
+    assert!(!own.to_lowercase().contains("hello there"));
 }

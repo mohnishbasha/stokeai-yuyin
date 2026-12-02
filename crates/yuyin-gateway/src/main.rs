@@ -28,7 +28,6 @@ use std::sync::Arc;
 
 use clap::{Parser, Subcommand};
 use tokio::net::TcpListener;
-use tracing_subscriber::EnvFilter;
 use yuyin_engine::fake::FakeEngine;
 use yuyin_engine::pool::WorkerPool;
 use yuyin_engine::registry::VoiceRegistry;
@@ -56,11 +55,15 @@ enum Command {
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
-    init_tracing();
     let cli = Cli::parse();
     if let Some(Command::Healthcheck(cfg)) = &cli.command {
         return healthcheck(cfg.bind).await;
     }
+    // Kept alive until the server stops, then flushes buffered spans.
+    let _telemetry = match &cli.command {
+        Some(Command::Serve(cfg)) => telemetry::init(cfg),
+        _ => telemetry::init(&config::ServeConfig::parse_from(["serve"])),
+    };
     let shutdown = shutdown_signal()?;
     run(cli, shutdown).await
 }
@@ -105,19 +108,19 @@ async fn healthcheck(bind: std::net::SocketAddr) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Logs to stderr, filtered by `RUST_LOG` (default `info`). A second call is a no-op.
-fn init_tracing() {
-    let _ = tracing_subscriber::fmt()
-        .with_env_filter(EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()))
-        .try_init();
-}
-
 /// Binds the configured address and serves until `shutdown` resolves.
 async fn run(cli: Cli, shutdown: impl Future<Output = ()> + Send + 'static) -> anyhow::Result<()> {
     let cfg = serve_config(cli);
+    cfg.validate()?;
     let (state, pool) = load_state(&cfg)?;
     let listener = TcpListener::bind(cfg.bind).await?;
+    // Internal listener: /metrics is never on the public address.
+    let metrics_listener = TcpListener::bind(cfg.metrics_bind).await?;
+    let (stop, stopped) = tokio::sync::watch::channel(false);
+    let metrics_server = tokio::spawn(serve_metrics(metrics_listener, state.clone(), stopped));
     let served = serve(listener, state, shutdown).await;
+    let _ = stop.send(true);
+    let _ = metrics_server.await;
     if let Some(pool) = pool {
         // Joins the worker threads, so it must not run on the async runtime.
         let _ = tokio::task::spawn_blocking(move || pool.shutdown()).await;
@@ -143,6 +146,7 @@ fn load_state(cfg: &config::ServeConfig) -> anyhow::Result<(rest::AppState, Opti
     let verifier = auth::dev_verifier_from_env().unwrap_or_else(|| Arc::new(auth::DenyAll));
     let state = rest::AppState::new(voices, &cfg.public_base_url, verifier)
         .with_max_text_chars(cfg.max_text_chars)
+        .with_debug_log_text(cfg.debug_log_text)
         .with_admission(admission::Admission::from_config(cfg)?);
     match cfg.engine_kind() {
         config::EngineKind::Fake => {
@@ -174,6 +178,21 @@ async fn serve(
     tracing::info!(bind = %listener.local_addr()?, version = LONG_VERSION, "gateway listening");
     axum::serve(listener, rest::router(state))
         .with_graceful_shutdown(shutdown)
+        .await?;
+    Ok(())
+}
+
+/// Serves `/metrics` on `listener` until `stopped` changes.
+async fn serve_metrics(
+    listener: TcpListener,
+    state: rest::AppState,
+    mut stopped: tokio::sync::watch::Receiver<bool>,
+) -> anyhow::Result<()> {
+    tracing::info!(bind = %listener.local_addr()?, "metrics listening");
+    axum::serve(listener, metrics::router(state))
+        .with_graceful_shutdown(async move {
+            let _ = stopped.changed().await;
+        })
         .await?;
     Ok(())
 }
@@ -377,12 +396,12 @@ mod tests {
 
     #[tokio::test]
     async fn test_main_run_shutdown_ready_returns_ok() {
-        init_tracing();
-        init_tracing();
         let cli = Cli::try_parse_from([
             "yuyin-gateway",
             "serve",
             "--bind",
+            "127.0.0.1:0",
+            "--metrics-bind",
             "127.0.0.1:0",
             "--capacity-streams",
             "1",

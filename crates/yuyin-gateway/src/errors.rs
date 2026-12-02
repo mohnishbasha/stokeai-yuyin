@@ -155,9 +155,17 @@ impl IntoResponse for ApiError {
                 .headers_mut()
                 .insert(header::RETRY_AFTER, HeaderValue::from(seconds));
         }
+        // Read by the request metrics (`yuyin_requests_total{error_code}`).
+        response
+            .extensions_mut()
+            .insert(ErrorCodeLabel(self.code.as_str()));
         response
     }
 }
+
+/// Response extension naming the error code of an error response, for metrics.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ErrorCodeLabel(pub &'static str);
 
 /// Generates a request id: `req_` plus the start-up time and a process counter in hex. Unique
 /// within a process and across restarts; S3-T07 may replace it when it adds request tracing.

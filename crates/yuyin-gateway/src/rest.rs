@@ -23,9 +23,10 @@ use yuyin_text::{Lang, LanguageHint, NormaliseOptions, TextError};
 use crate::admission::Admission;
 use crate::auth::{self, KeyVerifier};
 use crate::errors::{ApiError, ErrorCode};
-use crate::metrics::Metrics;
+use crate::metrics::{self, MeteredPermit, Metrics, RtfObserver};
 use crate::ratelimit::{self, RateLimiter};
-use crate::speech::{self, AllowAll, SpeechPolicy};
+use crate::speech::{self, AllowAll, SpeechContext, SpeechPolicy, StreamPermit};
+use crate::telemetry;
 use crate::voices;
 use crate::ws::{self, WsLimits};
 use yuyin_gateway::pipeline::Pipeline;
@@ -114,9 +115,22 @@ impl AppState {
         )
     }
 
+    /// Asks the speech policy to admit the request and wraps the permit so that settlement
+    /// records time to first audio and billed characters.
+    pub async fn begin(&self, ctx: &SpeechContext<'_>) -> Result<Box<dyn StreamPermit>, ApiError> {
+        let inner = self.policy.begin(ctx).await?;
+        Ok(Box::new(MeteredPermit {
+            inner,
+            metrics: self.metrics.clone(),
+            voice: ctx.voice.to_owned(),
+            format: ctx.format.label(),
+        }))
+    }
+
     /// Serves speech through `pipeline`.
     #[must_use]
     pub fn with_pipeline(mut self, pipeline: Pipeline) -> Self {
+        let pipeline = pipeline.with_observer(Arc::new(RtfObserver(self.metrics.clone())));
         self.pipeline = Some(pipeline);
         self
     }
@@ -190,6 +204,11 @@ pub fn router(state: AppState) -> Router {
         // Authenticates inside the handler: browsers cannot set headers (FR-002).
         .route(ws::PATH, get(ws::upgrade))
         .layer(axum::extract::DefaultBodyLimit::max(MAX_BODY_BYTES))
+        .layer(middleware::from_fn_with_state(
+            state.metrics.clone(),
+            metrics::track_requests,
+        ))
+        .layer(middleware::from_fn(telemetry::request_span))
         .with_state(state)
 }
 

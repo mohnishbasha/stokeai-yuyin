@@ -40,6 +40,7 @@ use yuyin_text::{LanguageHint, NormaliseOptions, Segment, TextError};
 
 use crate::auth::{self, KeyVerifier, Principal};
 use crate::errors::{new_request_id, ApiError, ErrorCode};
+use crate::metrics::Metrics;
 use crate::rest::{text_error, AppState};
 use crate::speech::{
     engine_unavailable, pipeline_error, stream_error, stream_error_kind, visible, AudioFormat,
@@ -212,6 +213,7 @@ pub async fn upgrade(
     headers: HeaderMap,
     socket: WebSocketUpgrade,
 ) -> Response {
+    let span = tracing::Span::current();
     let principal = if headers.contains_key(header::AUTHORIZATION) {
         match auth::authenticate(&headers, state.verifier.as_ref()) {
             Ok(principal) => Some(principal),
@@ -223,14 +225,19 @@ pub async fn upgrade(
     socket
         .max_message_size(MAX_MESSAGE_BYTES)
         .max_frame_size(MAX_MESSAGE_BYTES)
-        .on_upgrade(move |socket| async move {
-            let mut conn = Conn {
-                deadline: Instant::now() + state.ws.max_duration,
-                limits: state.ws,
-                socket,
+        .on_upgrade(move |socket| {
+            let session = async move {
+                let mut conn = Conn {
+                    deadline: Instant::now() + state.ws.max_duration,
+                    limits: state.ws,
+                    metrics: state.metrics.clone(),
+                    socket,
+                };
+                // Every path ends the connection; the result only says which.
+                let _ = conn.session(&state, principal).await;
             };
-            // Every path ends the connection; the result only says which.
-            let _ = conn.session(&state, principal).await;
+            // The upgrade runs on its own task: keep the request span (id, key, trace).
+            tracing::Instrument::instrument(session, span)
         })
 }
 
@@ -240,6 +247,7 @@ struct Over;
 struct Conn {
     socket: WebSocket,
     limits: WsLimits,
+    metrics: Metrics,
     /// When the connection reaches its maximum duration.
     deadline: Instant,
 }
@@ -274,6 +282,17 @@ fn error_frame(error: &ApiError) -> Value {
 }
 
 impl Conn {
+    /// Counts an error frame in `yuyin_requests_total`. The 101 upgrade was counted by the
+    /// request middleware, so a connection that fails is counted twice: once as 101 and once
+    /// with its error status and code.
+    fn count_error(&self, error: &ApiError) {
+        self.metrics.record_request(
+            "speech_stream",
+            error.code().status().as_u16(),
+            error.code().as_str(),
+        );
+    }
+
     /// Sends one message. A write that makes no progress for the stall timeout, or fails,
     /// ends the connection: the client is not reading or is gone.
     async fn send(&mut self, message: Message) -> Result<(), Over> {
@@ -313,6 +332,7 @@ impl Conn {
 
     /// An error frame, then the close.
     async fn fail(&mut self, error: &ApiError, code: u16) -> Over {
+        self.count_error(error);
         if self.send_json(error_frame(error)).await.is_ok() {
             self.close(code, "error").await;
         }
@@ -354,6 +374,7 @@ impl Conn {
             Some(principal) => principal,
             None => self.first_message_auth(state.verifier.as_ref()).await?,
         };
+        tracing::Span::current().record("key_id", principal.key_id.as_str());
         let text = self.recv_text().await?;
         let start = match parse(&text) {
             Ok(ClientMessage::Start {
@@ -419,6 +440,7 @@ impl Conn {
             .with_retry_after(seconds.max(1)));
         }
         let request_id = new_request_id();
+        tracing::Span::current().record("request_id", request_id.as_str());
         let context = SpeechContext {
             key_id: &principal.key_id,
             test_mode: principal.test_mode,
@@ -428,7 +450,6 @@ impl Conn {
             chars: 0,
         };
         let permit = state
-            .policy
             .begin(&context)
             .await
             .map_err(|e| e.with_request_id(request_id.clone()))?;
@@ -607,6 +628,7 @@ impl Conn {
                 }
                 live.guard.end(Termination::Completed);
                 if let Some(error) = live.pending_error.take() {
+                    self.count_error(&error);
                     self.send_json(error_frame(&error)).await?;
                     self.close(CLOSE_POLICY, "text_too_long").await;
                 } else {
@@ -754,12 +776,19 @@ impl Live {
     /// Normalises `chunk` off the async runtime and queues its segments.
     async fn push(&mut self, chunk: String, max_chars: usize) -> Result<(), ApiError> {
         let hint = self.hint;
+        let span = tracing::info_span!("normalise");
+        if self.state.debug_log_text {
+            // Opt-in (`YUYIN_DEBUG_LOG_TEXT`, refused in prod). The only place text is logged.
+            tracing::debug!(text = %chunk, "request text");
+        }
         let segments = tokio::task::spawn_blocking(move || -> Result<Vec<Segment>, TextError> {
-            let options = NormaliseOptions {
-                max_chars,
-                ..NormaliseOptions::new(hint)
-            };
-            yuyin_text::normalise(&chunk, &options)
+            span.in_scope(|| {
+                let options = NormaliseOptions {
+                    max_chars,
+                    ..NormaliseOptions::new(hint)
+                };
+                yuyin_text::normalise(&chunk, &options)
+            })
         })
         .await
         .map_err(|_| engine_unavailable())?;

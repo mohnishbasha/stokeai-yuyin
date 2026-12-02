@@ -90,6 +90,16 @@ impl AudioFormat {
         }
     }
 
+    /// The API value, also the `format` metric label.
+    #[must_use]
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Opus => "opus",
+            Self::Pcm => "pcm",
+            Self::Wav => "wav",
+        }
+    }
+
     pub(crate) fn encoder(self) -> Result<Box<dyn StreamEncoder>, EncodeError> {
         Ok(match self {
             Self::Opus => Box::new(OggOpusEncoder::new()?),
@@ -442,6 +452,7 @@ async fn handle(
             ));
         }
     };
+    tracing::Span::current().record("request_id", request_id.as_str());
     serve(state, principal, request, &request_id)
         .await
         .map_err(|error| error.with_request_id(request_id))
@@ -482,17 +493,25 @@ async fn prepare(state: &AppState, request: SpeechRequest) -> Result<Prepared, A
     let normalize = request.normalize.unwrap_or(true);
     let text = request.text;
     // CPU work stays off the async runtime (AGENTS.md).
+    let span = tracing::info_span!("normalise");
+    let debug_text = state.debug_log_text.then(|| text.clone());
     let segments = tokio::task::spawn_blocking(move || {
-        let options = NormaliseOptions {
-            max_chars,
-            normalize,
-            ..NormaliseOptions::new(hint)
-        };
-        yuyin_text::normalise(&text, &options)
+        span.in_scope(|| {
+            let options = NormaliseOptions {
+                max_chars,
+                normalize,
+                ..NormaliseOptions::new(hint)
+            };
+            yuyin_text::normalise(&text, &options)
+        })
     })
     .await
     .map_err(|_| engine_unavailable())?
     .map_err(|e| text_error(&e))?;
+    if let Some(text) = debug_text {
+        // Opt-in (`YUYIN_DEBUG_LOG_TEXT`, refused in prod). The only place text is logged.
+        tracing::debug!(%text, "request text");
+    }
     // Segment spans tile the cleaned text, so the last end is the billable code point count.
     let chars = segments.last().map_or(0, |s| s.char_span.end);
     Ok(Prepared {
@@ -528,7 +547,7 @@ async fn serve(
         format: prepared.format,
         chars: prepared.chars,
     };
-    let permit = state.policy.begin(&context).await?;
+    let permit = state.begin(&context).await?;
     // Dropped before the status line (the client left): settles as `Disconnected`. The error
     // paths below mark it `Failed`: an error response was sent and no audio.
     let mut settlement = Settlement::new(permit, prepared.chars);

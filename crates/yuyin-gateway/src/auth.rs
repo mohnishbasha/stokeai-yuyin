@@ -179,6 +179,7 @@ pub async fn require_auth(
 ) -> Response {
     match authenticate(request.headers(), verifier.as_ref()) {
         Ok(principal) => {
+            tracing::Span::current().record("key_id", principal.key_id.as_str());
             request.extensions_mut().insert(principal);
             next.run(request).await
         }

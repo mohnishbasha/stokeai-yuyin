@@ -24,14 +24,22 @@
 //!   wraps a stream with any `yuyin-audio` [`StreamEncoder`] (PCM, WAV, Ogg Opus) and
 //!   yields container bytes ready to write ([`EncodedStream`]).
 //!
+//! Tracing (S3-T12): every stream captures the span current when it is opened. Each segment
+//! job gets a `queue_wait` span (queued until a worker takes it) and a `synthesise` span (the
+//! engine run), and each encoder call an `encode` span, all children of that span. A
+//! [`PipelineObserver`] receives the timings of each finished segment for metrics.
+//!
 //! Request text is never logged. It lives only in the queued segments.
 
 use std::collections::VecDeque;
 use std::fmt;
 use std::ops::Range;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
 
 use tokio::sync::mpsc;
+use tracing::Span;
 use yuyin_audio::encoder::StreamEncoder;
 use yuyin_engine::pool::{Job, JobOutcome, PoolError, PoolHandle};
 use yuyin_engine::traits::{
@@ -174,13 +182,110 @@ impl From<PoolError> for PipelineError {
 pub struct Pipeline {
     pool: PoolHandle,
     config: PipelineConfig,
+    observer: Option<Arc<dyn PipelineObserver>>,
+}
+
+/// Timings of one finished segment job.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SegmentTiming {
+    /// From queueing the job until a worker took it.
+    pub queue_wait: Duration,
+    /// Engine run time, without the time the worker spent blocked on a slow reader.
+    pub synthesis: Duration,
+    /// Duration of the audio the segment produced.
+    pub audio_duration: Duration,
+}
+
+/// Receives the timing of every segment that finished. Called on a worker thread: keep it
+/// cheap and never block.
+pub trait PipelineObserver: Send + Sync + fmt::Debug {
+    /// A segment finished synthesis.
+    fn segment_finished(&self, timing: &SegmentTiming);
+}
+
+/// Per-job timing and spans, shared by the start hook, the sink and the done hook.
+struct JobTrace {
+    parent: Span,
+    queued: Instant,
+    /// Nanoseconds the sink spent blocked sending to a full channel.
+    blocked_ns: AtomicU64,
+    inner: Mutex<TraceState>,
+}
+
+struct TraceState {
+    queue_span: Option<Span>,
+    synth_span: Option<Span>,
+    started: Option<Instant>,
+}
+
+impl JobTrace {
+    fn new(parent: &Span) -> Arc<Self> {
+        Arc::new(Self {
+            queued: Instant::now(),
+            blocked_ns: AtomicU64::new(0),
+            inner: Mutex::new(TraceState {
+                queue_span: Some(tracing::info_span!(parent: parent, "queue_wait")),
+                synth_span: None,
+                started: None,
+            }),
+            parent: parent.clone(),
+        })
+    }
+
+    fn state(&self) -> MutexGuard<'_, TraceState> {
+        self.inner.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// A worker took the job: the queue wait ends and synthesis begins.
+    fn started(&self) {
+        let mut state = self.state();
+        state.queue_span = None;
+        state.started = Some(Instant::now());
+        state.synth_span = Some(tracing::info_span!(parent: &self.parent, "synthesise"));
+    }
+
+    fn add_blocked(&self, blocked: Duration) {
+        let ns = u64::try_from(blocked.as_nanos()).unwrap_or(u64::MAX);
+        self.blocked_ns.fetch_add(ns, Ordering::Relaxed);
+    }
+
+    /// The job is over: ends both spans and returns its timings when it started.
+    fn finished(&self, audio_duration: Duration) -> Option<SegmentTiming> {
+        let mut state = self.state();
+        state.queue_span = None;
+        state.synth_span = None;
+        let started = state.started?;
+        let blocked = Duration::from_nanos(self.blocked_ns.load(Ordering::Relaxed));
+        Some(SegmentTiming {
+            queue_wait: started.saturating_duration_since(self.queued),
+            synthesis: started.elapsed().saturating_sub(blocked),
+            audio_duration,
+        })
+    }
 }
 
 impl Pipeline {
     /// A pipeline that runs synthesis on `pool`.
     #[must_use]
     pub fn new(pool: PoolHandle, config: PipelineConfig) -> Self {
-        Self { pool, config }
+        Self {
+            pool,
+            config,
+            observer: None,
+        }
+    }
+
+    /// Reports the timing of every finished segment to `observer`.
+    #[must_use]
+    pub fn with_observer(mut self, observer: Arc<dyn PipelineObserver>) -> Self {
+        self.observer = Some(observer);
+        self
+    }
+
+    /// Jobs waiting for a worker (`yuyin_worker_queue_depth`).
+    #[must_use]
+    pub fn queue_depth(&self) -> usize {
+        self.pool.queue_depth()
     }
 
     /// Sample rate of the PCM in `Audio` events, in Hz.
@@ -198,6 +303,8 @@ impl Pipeline {
             pool: self.pool.clone(),
             voice,
             pace,
+            observer: self.observer.clone(),
+            parent: Span::current(),
             cancel: CancellationToken::new(),
             state: Mutex::new(State {
                 pending: VecDeque::new(),
@@ -285,6 +392,9 @@ struct Shared {
     pool: PoolHandle,
     voice: VoiceId,
     pace: f32,
+    observer: Option<Arc<dyn PipelineObserver>>,
+    /// The span current when the stream was opened; parent of the per-segment spans.
+    parent: Span,
     cancel: CancellationToken,
     state: Mutex<State>,
 }
@@ -310,11 +420,15 @@ impl Shared {
         };
         let index = next.index;
         let speed = self.pace * next.input.pace_hint;
+        let trace = JobTrace::new(&self.parent);
         let guard = DoneGuard {
             shared: Some(Arc::clone(self)),
             index,
             char_span: next.char_span,
+            trace: Arc::clone(&trace),
         };
+        let started = Arc::clone(&trace);
+        let sink_trace = Arc::clone(&trace);
         state.in_flight = true;
         Some(Job {
             segment: next.input,
@@ -322,13 +436,16 @@ impl Shared {
             opts: SynthOptions { speed },
             cancel: self.cancel.clone(),
             sink: Box::new(move |pcm: &[f32]| {
-                tx.blocking_send(StreamEvent::Audio {
+                let sent_at = Instant::now();
+                let sent = tx.blocking_send(StreamEvent::Audio {
                     segment: index,
                     samples: pcm.to_vec(),
-                })
-                .map_err(|_| SinkClosed)
+                });
+                sink_trace.add_blocked(sent_at.elapsed());
+                sent.map_err(|_| SinkClosed)
             }),
             done: Box::new(move |outcome| guard.fire(outcome)),
+            on_start: Some(Box::new(move || started.started())),
         })
     }
 
@@ -383,11 +500,21 @@ struct DoneGuard {
     shared: Option<Arc<Shared>>,
     index: usize,
     char_span: Range<usize>,
+    trace: Arc<JobTrace>,
 }
 
 impl DoneGuard {
     fn fire(mut self, outcome: JobOutcome) {
         if let Some(shared) = self.shared.take() {
+            let finished = matches!(outcome, JobOutcome::Finished(_));
+            let audio = match &outcome {
+                JobOutcome::Finished(stats) => stats.audio_duration,
+                _ => Duration::ZERO,
+            };
+            let timing = self.trace.finished(audio);
+            if let (true, Some(timing), Some(observer)) = (finished, timing, &shared.observer) {
+                observer.segment_finished(&timing);
+            }
             shared.on_done(self.index, self.char_span.clone(), outcome);
         }
     }
@@ -596,11 +723,17 @@ impl EncodedStream {
         loop {
             let event = self.stream.as_mut()?.next().await?;
             match event {
-                StreamEvent::Audio { samples, .. } => match self.encoder.push_f32(&samples) {
-                    Ok(bytes) if bytes.is_empty() => {}
-                    Ok(bytes) => return Some(EncodedEvent::Bytes(bytes)),
-                    Err(e) => return Some(self.fail(e.to_string())),
-                },
+                StreamEvent::Audio { samples, .. } => {
+                    let encoded = {
+                        let _encode = self.encode_span().entered();
+                        self.encoder.push_f32(&samples)
+                    };
+                    match encoded {
+                        Ok(bytes) if bytes.is_empty() => {}
+                        Ok(bytes) => return Some(EncodedEvent::Bytes(bytes)),
+                        Err(e) => return Some(self.fail(e.to_string())),
+                    }
+                }
                 StreamEvent::SegmentDone {
                     segment,
                     char_span,
@@ -615,8 +748,10 @@ impl EncodedStream {
                     });
                 }
                 StreamEvent::End => {
+                    let span = self.encode_span();
                     self.stream = None;
-                    return Some(match self.encoder.finish() {
+                    let finished = span.in_scope(|| self.encoder.finish());
+                    return Some(match finished {
                         Ok(bytes) => EncodedEvent::End(bytes),
                         Err(e) => EncodedEvent::Error(StreamError::Encoder(e.to_string())),
                     });
@@ -627,6 +762,16 @@ impl EncodedStream {
                 }
             }
         }
+    }
+
+    /// An `encode` span under the span the stream was opened in. One per encoder call, so
+    /// a collector that samples spans keeps the volume in check.
+    fn encode_span(&self) -> Span {
+        let parent = self
+            .stream
+            .as_ref()
+            .map_or_else(Span::none, |s| s.shared.parent.clone());
+        tracing::info_span!(parent: &parent, "encode")
     }
 
     /// Ends the stream after an encoder failure: dropping the inner stream cancels

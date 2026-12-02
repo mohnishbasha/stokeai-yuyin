@@ -117,7 +117,13 @@ impl ServeConfig {
     /// [`ConfigError::DebugLogTextRefused`] when `YUYIN_DEBUG_LOG_TEXT=true` outside dev and
     /// stage.
     pub fn validate(&self) -> Result<(), ConfigError> {
-        // Red commit: the profile check arrives with the implementation.
+        let text_allowed = matches!(
+            self.environment.as_deref(),
+            Some(ENVIRONMENT_DEV | ENVIRONMENT_STAGE)
+        );
+        if self.debug_log_text && !text_allowed {
+            return Err(ConfigError::DebugLogTextRefused);
+        }
         Ok(())
     }
 
