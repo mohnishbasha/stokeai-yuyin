@@ -15,6 +15,7 @@ mod metrics;
 mod openapi_contract;
 mod ratelimit;
 mod rest;
+mod speech;
 mod usage;
 mod voices;
 mod ws;

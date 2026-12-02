@@ -2,7 +2,8 @@
 //!
 //! `/healthz` is open. Every `/v1` route sits behind `auth::require_auth`. To add a route
 //! (S3-T07 adds `POST /v1/speech`), add it to the `authed` router in [`router`], with its own
-//! `route_layer` for per-route middleware such as a rate limit.
+//! `route_layer` for per-route middleware such as a rate limit. `POST /v1/speech` lives in
+//! [`crate::speech`].
 
 use std::sync::Arc;
 
@@ -21,7 +22,9 @@ use yuyin_text::{Lang, LanguageHint, NormaliseOptions, TextError};
 
 use crate::auth::{self, KeyVerifier};
 use crate::errors::{ApiError, ErrorCode};
+use yuyin_gateway::pipeline::Pipeline;
 use crate::ratelimit::{self, RateLimiter};
+use crate::speech::{self, AllowAll, SpeechPolicy};
 use crate::voices;
 
 /// Largest accepted JSON request body, in bytes (ARCHITECTURE 11 and 11.9: 64 KiB).
@@ -38,6 +41,18 @@ pub struct AppState {
     pub verifier: Arc<dyn KeyVerifier>,
     /// Limiter for `POST /v1/normalize`. The state holds no billing handle: normalise is free.
     pub normalize_limiter: Arc<RateLimiter>,
+    /// Limiter for `POST /v1/speech` (PRD FR-019: 20 requests per second per key).
+    pub speech_limiter: Arc<RateLimiter>,
+    /// Starts synthesis streams. `None` when no engine is configured: speech answers 503
+    /// `engine_unavailable`.
+    pub pipeline: Option<Pipeline>,
+    /// The one place credit reservation, admission and settlement attach to a speech request.
+    pub policy: Arc<dyn SpeechPolicy>,
+    /// Whether `fake-` dev voices may be spoken although they are not public. True only for the
+    /// fake engine in dev mode (`YUYIN_ENV=dev` with the dev key).
+    pub allow_dev_voices: bool,
+    /// Longest accepted text in code points (`YUYIN_MAX_TEXT_CHARS`).
+    pub max_text_chars: usize,
 }
 
 impl AppState {
@@ -56,7 +71,43 @@ impl AppState {
                 ratelimit::NORMALIZE_LIMIT,
                 ratelimit::WINDOW,
             )),
+            speech_limiter: Arc::new(RateLimiter::new(
+                ratelimit::SPEECH_LIMIT,
+                ratelimit::SPEECH_WINDOW,
+            )),
+            pipeline: None,
+            policy: Arc::new(AllowAll),
+            allow_dev_voices: false,
+            max_text_chars: yuyin_text::DEFAULT_MAX_CHARS,
         }
+    }
+
+    /// Serves speech through `pipeline`.
+    #[must_use]
+    pub fn with_pipeline(mut self, pipeline: Pipeline) -> Self {
+        self.pipeline = Some(pipeline);
+        self
+    }
+
+    /// Replaces the speech policy (credit reservation, admission, settlement).
+    #[must_use]
+    pub fn with_policy(mut self, policy: Arc<dyn SpeechPolicy>) -> Self {
+        self.policy = policy;
+        self
+    }
+
+    /// Allows non-public `fake-` voices. Only for the fake engine in dev mode.
+    #[must_use]
+    pub fn with_dev_voices(mut self, allow: bool) -> Self {
+        self.allow_dev_voices = allow;
+        self
+    }
+
+    /// Sets the text limit in code points.
+    #[must_use]
+    pub fn with_max_text_chars(mut self, max: usize) -> Self {
+        self.max_text_chars = max;
+        self
     }
 }
 
@@ -68,9 +119,16 @@ pub fn router(state: AppState) -> Router {
             state.normalize_limiter.clone(),
             ratelimit::limit_per_key,
         ));
+    let speech = Router::new()
+        .route("/v1/speech", post(speech::speech))
+        .route_layer(middleware::from_fn_with_state(
+            state.speech_limiter.clone(),
+            ratelimit::limit_per_key,
+        ));
     let authed = Router::new()
         .merge(voices::routes())
         .merge(normalize)
+        .merge(speech)
         .route_layer(middleware::from_fn_with_state(
             state.verifier.clone(),
             auth::require_auth,
@@ -95,7 +153,7 @@ struct NormalizeRequest {
     language: Option<String>,
 }
 
-fn text_error(err: &TextError) -> ApiError {
+pub(crate) fn text_error(err: &TextError) -> ApiError {
     match err {
         TextError::Empty => ApiError::new(
             ErrorCode::InvalidRequest,
@@ -113,24 +171,28 @@ fn text_error(err: &TextError) -> ApiError {
     }
 }
 
+/// The error for a request body that could not be read: 413 `text_too_long` over 64 KiB,
+/// otherwise 400 `invalid_request`.
+pub(crate) fn body_error(rejection: &BytesRejection) -> ApiError {
+    if rejection.status() == StatusCode::PAYLOAD_TOO_LARGE {
+        ApiError::new(
+            ErrorCode::TextTooLong,
+            "The request body is larger than 64 KiB.",
+        )
+    } else {
+        ApiError::new(
+            ErrorCode::InvalidRequest,
+            "The request body could not be read.",
+        )
+    }
+}
+
 /// `POST /v1/normalize` (PRD FR-012): the segments synthesis would speak and the billable
 /// character count, without audio and never billed.
 async fn normalize(
     body: Result<Bytes, BytesRejection>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    let body = body.map_err(|rejection| {
-        if rejection.status() == StatusCode::PAYLOAD_TOO_LARGE {
-            ApiError::new(
-                ErrorCode::TextTooLong,
-                "The request body is larger than 64 KiB.",
-            )
-        } else {
-            ApiError::new(
-                ErrorCode::InvalidRequest,
-                "The request body could not be read.",
-            )
-        }
-    })?;
+    let body = body.map_err(|rejection| body_error(&rejection))?;
     let request: NormalizeRequest = serde_json::from_slice(&body).map_err(|_| {
         ApiError::new(
             ErrorCode::InvalidRequest,
