@@ -699,10 +699,10 @@ Priority convention: p0 means the task is directly required by the sprint gate; 
 - **Spec references:** PRD FR-001, FR-019; ARCHITECTURE "REST protocol"; API contract
 - **Description:** Implement as in the contract. The status line and headers are sent only after admission succeeds and the first audio chunk is ready or 300 ms have passed, whichever is first, so pre-audio failures can still return a proper error status. Trailers carry billed characters and time to first audio.
 - **Acceptance criteria:**
-  - [ ] Scenario tests exist for every error code
-  - [ ] `curl --no-buffer` shows bytes arriving before synthesis completes for a 1,000 character input
-  - [ ] Headers are sent only after admission and first chunk or 300 ms
-  - [ ] Trailers carry billed characters and time to first audio
+  - [x] Scenario tests exist for every error code
+  - [x] `curl --no-buffer` shows bytes arriving before synthesis completes for a 1,000 character input
+  - [x] Headers are sent only after admission and first chunk or 300 ms
+  - [x] Trailers carry billed characters and time to first audio
 - **Test scenarios to add:** integration_gateway_speech_longinput_bytesarriveBeforeCompletion, integration_gateway_speech_eachErrorCode_returnsContractedResponse, integration_gateway_speech_trailers_billedcharsandttfapresent
 
 ### S3-T08: WebSocket endpoint

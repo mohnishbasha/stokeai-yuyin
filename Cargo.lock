@@ -1551,6 +1551,7 @@ dependencies = [
  "anyhow",
  "axum",
  "clap",
+ "http-body",
  "http-body-util",
  "serde",
  "serde_json",

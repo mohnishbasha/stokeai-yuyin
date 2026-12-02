@@ -335,5 +335,11 @@ async fn contract_gateway_speech_matchesopenapi() {
     let res = limited.expect("429 within 21 calls");
     let bytes = res.into_body().collect().await.unwrap().to_bytes();
     let value = serde_json::from_slice(&bytes).unwrap();
-    check(&spec, path, &Method::POST, StatusCode::TOO_MANY_REQUESTS, &value);
+    check(
+        &spec,
+        path,
+        &Method::POST,
+        StatusCode::TOO_MANY_REQUESTS,
+        &value,
+    );
 }

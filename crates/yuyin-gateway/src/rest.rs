@@ -22,10 +22,10 @@ use yuyin_text::{Lang, LanguageHint, NormaliseOptions, TextError};
 
 use crate::auth::{self, KeyVerifier};
 use crate::errors::{ApiError, ErrorCode};
-use yuyin_gateway::pipeline::Pipeline;
 use crate::ratelimit::{self, RateLimiter};
 use crate::speech::{self, AllowAll, SpeechPolicy};
 use crate::voices;
+use yuyin_gateway::pipeline::Pipeline;
 
 /// Largest accepted JSON request body, in bytes (ARCHITECTURE 11 and 11.9: 64 KiB).
 pub const MAX_BODY_BYTES: usize = 64 * 1024;
@@ -91,6 +91,7 @@ impl AppState {
 
     /// Replaces the speech policy (credit reservation, admission, settlement).
     #[must_use]
+    #[allow(dead_code)] // called by T09 admission wiring; tests use it today
     pub fn with_policy(mut self, policy: Arc<dyn SpeechPolicy>) -> Self {
         self.policy = policy;
         self
