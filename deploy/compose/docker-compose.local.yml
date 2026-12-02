@@ -1,1 +1,20 @@
-# Placeholder from Sprint 0. See docs/ARCHITECTURE.md section 16.3 for the sprint that fills this file.
+# Full stack from locally built images (`make image && make up && make smoke`).
+# ARCHITECTURE 16.3 path 2b. REGISTRY and VERSION come from the Makefile; ENGINE selects the
+# synthesis engine (fake by default, onnx once ADR-015 is decided). Ports bind to 127.0.0.1.
+# Postgres and Valkey join this file when the gateway starts using them.
+name: yuyin-local
+
+services:
+  gateway:
+    image: ${REGISTRY:-ghcr.io/mohnishbasha}/yuyin-gateway:${VERSION:?run through make, or set VERSION}
+    pull_policy: never
+    environment:
+      YUYIN_ENGINE: ${ENGINE:-fake}
+    ports:
+      - "127.0.0.1:${YUYIN_PORT:-8080}:8080"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    # Readiness comes from the image HEALTHCHECK (`yuyin-gateway healthcheck`, GET /readyz),
+    # which `docker compose up --wait` honours. No shell or curl is needed.
+    restart: unless-stopped

@@ -1098,7 +1098,8 @@ Image requirements (each is a CI check):
 - All OCI annotation labels above are present and match `VERSION` and the commit.
 - Base images pinned by digest and updated by Dependabot.
 - No secrets, `.env` files, or licence files in any layer (`.dockerignore` plus a layer scan).
-- Models layer is separate from the binary layer so a code change does not re-push models.
+- Models layer is separate from the binary layer so a code change does not re-push models. Its only input is the named build context `modelsctx` (the `./models` directory written by `scripts/fetch-models.sh`, which verifies every SHA-256 in `config/models.sha256` and fixes mtimes), copied with `COPY --link` so the layer digest depends on content only (a plain `COPY` stamps the new `/models` directory with the build time). Pass `--build-context modelsctx=models` when building `--target full`; `--target slim` needs no models. The list is empty until the engine is chosen (ADR-015).
+- The `HEALTHCHECK` runs `yuyin-gateway healthcheck`, which exits 0 only when `GET /readyz` answers 200. `make up` (`deploy/compose/docker-compose.local.yml`, project `yuyin-local`, `ENGINE` and `YUYIN_PORT` selectable) waits on it.
 - Image size budget recorded in this document; CI warns on 10% growth.
 - `make image-scan` clean of high and critical findings.
 
@@ -1128,7 +1129,7 @@ Build, sign, push (what `make image-push` and `release.yml` run):
 
 ```bash
 docker buildx build --platform "$PLATFORMS" \
-  --target full -f deploy/docker/Dockerfile.gateway \
+  --target full -f deploy/docker/Dockerfile.gateway --build-context modelsctx=models \
   --build-arg VERSION="$VERSION" --build-arg REVISION="$(git rev-parse HEAD)" \
   --build-arg CREATED="$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
   --provenance=mode=max --sbom=true \

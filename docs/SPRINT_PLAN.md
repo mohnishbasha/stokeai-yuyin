@@ -825,8 +825,9 @@ Priority convention: p0 means the task is directly required by the sprint gate; 
 - **Description:** The `full` image carries the real models in their own layer. `yuyin-gateway healthcheck` exits 0 when `/readyz` is ready. `make up` runs the stack from the built images.
 - **Acceptance criteria:**
   - [ ] `make image && make up && make smoke` passes with `ENGINE=onnx`
-  - [ ] The models layer digest does not change when only Rust code changes
-  - [ ] `yuyin-gateway healthcheck` exits 0 only when ready
+  - [x] The models layer digest does not change when only Rust code changes
+  - [x] `yuyin-gateway healthcheck` exits 0 only when ready (`/readyz`; real readiness gating arrives with S3-T10)
+  - Status: `make image && make up && make smoke` passes with `ENGINE=fake`. The `ENGINE=onnx` criterion above is blocked by owner decision #184 (no engine chosen, `config/models.sha256` empty); scenario e2e_image_full_makeupsmoke_onnxpasses is Deferred in TEST_PLAN SC-44.
 - **Test scenarios to add:** e2e_image_full_makeupsmoke_onnxpasses, integration_image_modelslayer_rustonlychange_digestunchanged, unit_gateway_healthcheck_notready_exitsnonzero
 
 ### S3-T17: Minimal Helm chart and kind install in CI
