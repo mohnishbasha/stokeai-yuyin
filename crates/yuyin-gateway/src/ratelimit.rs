@@ -21,6 +21,12 @@ use crate::errors::{ApiError, ErrorCode};
 /// Calls per key per window for `POST /v1/normalize` (PRD FR-012: 60 per minute per key).
 pub const NORMALIZE_LIMIT: usize = 60;
 
+/// Calls per key per window for `POST /v1/speech` (PRD FR-019: default 20 requests per second).
+pub const SPEECH_LIMIT: usize = 20;
+
+/// Window of the speech limit (PRD FR-019: one second).
+pub const SPEECH_WINDOW: Duration = Duration::from_secs(1);
+
 /// Length of the rate limit window (PRD FR-012: one minute).
 pub const WINDOW: Duration = Duration::from_secs(60);
 

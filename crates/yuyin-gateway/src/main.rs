@@ -15,6 +15,7 @@ mod metrics;
 mod openapi_contract;
 mod ratelimit;
 mod rest;
+mod speech;
 mod usage;
 mod voices;
 mod ws;
@@ -25,7 +26,10 @@ use std::sync::Arc;
 use clap::{Parser, Subcommand};
 use tokio::net::TcpListener;
 use tracing_subscriber::EnvFilter;
+use yuyin_engine::fake::FakeEngine;
+use yuyin_engine::pool::WorkerPool;
 use yuyin_engine::registry::VoiceRegistry;
+use yuyin_gateway::pipeline::{Pipeline, PipelineConfig};
 
 /// Version and commit reported by `--version` (`YUYIN_GIT_SHA` is set at build time).
 const LONG_VERSION: &str = concat!(env!("CARGO_PKG_VERSION"), " (", env!("YUYIN_GIT_SHA"), ")");
@@ -108,15 +112,25 @@ fn init_tracing() {
 /// Binds the configured address and serves until `shutdown` resolves.
 async fn run(cli: Cli, shutdown: impl Future<Output = ()> + Send + 'static) -> anyhow::Result<()> {
     let cfg = serve_config(cli);
-    let state = load_state(&cfg)?;
+    let (state, pool) = load_state(&cfg)?;
     let listener = TcpListener::bind(cfg.bind).await?;
-    serve(listener, state, shutdown).await
+    let served = serve(listener, state, shutdown).await;
+    if let Some(pool) = pool {
+        // Joins the worker threads, so it must not run on the async runtime.
+        let _ = tokio::task::spawn_blocking(move || pool.shutdown()).await;
+    }
+    served
 }
 
 /// Builds the handler state: the voice catalogue (empty when the file is absent, as in the
 /// image, which ships no `config/`; an invalid file is an error) and the key verifier (the dev
-/// key shim when it applies, otherwise nothing is accepted).
-fn load_state(cfg: &config::ServeConfig) -> anyhow::Result<rest::AppState> {
+/// key shim when it applies, otherwise nothing is accepted) and the synthesis engine.
+///
+/// `YUYIN_ENGINE=fake` starts a worker pool on `FakeEngine` and is refused outside dev, so a
+/// deployment can never serve sine sweeps as speech. In dev it also lets `fake-` voices be
+/// spoken. `onnx` starts no pool until S3-T01: `/v1/speech` answers 503 `engine_unavailable`.
+/// The returned pool must be shut down after the server stops.
+fn load_state(cfg: &config::ServeConfig) -> anyhow::Result<(rest::AppState, Option<WorkerPool>)> {
     let voices = if cfg.voices_file.exists() {
         VoiceRegistry::load(&cfg.voices_file, &cfg.licences_dir)?
     } else {
@@ -124,7 +138,27 @@ fn load_state(cfg: &config::ServeConfig) -> anyhow::Result<rest::AppState> {
         VoiceRegistry::default()
     };
     let verifier = auth::dev_verifier_from_env().unwrap_or_else(|| Arc::new(auth::DenyAll));
-    Ok(rest::AppState::new(voices, &cfg.public_base_url, verifier))
+    let state = rest::AppState::new(voices, &cfg.public_base_url, verifier)
+        .with_max_text_chars(cfg.max_text_chars);
+    match cfg.engine_kind() {
+        config::EngineKind::Fake => {
+            anyhow::ensure!(
+                cfg.is_dev(),
+                "YUYIN_ENGINE=fake is only allowed with YUYIN_ENV=dev"
+            );
+            let pool = WorkerPool::start(Arc::new(FakeEngine::default()), cfg.pool_config()?)?;
+            let pipeline = Pipeline::new(pool.handle().clone(), PipelineConfig::default());
+            tracing::info!(engine = "fake", "synthesis engine started");
+            Ok((
+                state.with_pipeline(pipeline).with_dev_voices(true),
+                Some(pool),
+            ))
+        }
+        config::EngineKind::Onnx => {
+            tracing::warn!("the onnx engine is not available yet; /v1/speech answers 503");
+            Ok((state, None))
+        }
+    }
 }
 
 /// Serves the router on `listener` until `shutdown` resolves.

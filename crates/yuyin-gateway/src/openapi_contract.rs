@@ -237,3 +237,109 @@ async fn contract_gateway_normalize_request_matchesopenapi() {
     assert!(headers.contains_key("retry-after"));
     check(&spec, path, &Method::POST, status, &response);
 }
+
+#[tokio::test]
+async fn contract_gateway_speech_matchesopenapi() {
+    use http_body_util::BodyExt;
+    use yuyin_engine::fake::FakeConfig;
+
+    use crate::errors::{ApiError, ErrorCode};
+    use crate::speech::test_support::Rig;
+
+    let spec = spec();
+    let path = "/v1/speech";
+    let ok = &spec["paths"][path]["post"]["responses"]["200"];
+    let rig = Rig::fake(FakeConfig::default());
+    let request = request_schema(&spec, path);
+    // Success: every format returns a documented content type and the documented headers.
+    for format in ["opus", "pcm", "wav"] {
+        let body = serde_json::json!({"text": "नमस्ते", "voice": "hi-f-one", "format": format});
+        validate(&spec, request, &body, "$request").unwrap();
+        let res = rig.post(&body.to_string(), false).await;
+        assert_eq!(res.status(), StatusCode::OK);
+        let content_type = res.headers()["content-type"].to_str().unwrap().to_owned();
+        assert!(
+            ok["content"].get(&content_type).is_some(),
+            "{content_type} is not a documented content type"
+        );
+        for name in ok["headers"].as_object().unwrap().keys() {
+            assert!(
+                res.headers().contains_key(name.as_str()),
+                "missing header {name}"
+            );
+        }
+        drop(res.into_body().collect().await.unwrap());
+    }
+    // Errors: each documented status returns an `Error` body.
+    let a = token("a");
+    let long = serde_json::json!({"text": "a".repeat(5001), "voice": "hi-f-one"}).to_string();
+    let cases: [(&str, Option<&str>, StatusCode); 6] = [
+        ("{", Some(&a), StatusCode::BAD_REQUEST),
+        (
+            r#"{"text":"x","voice":"hi-f-one"}"#,
+            None,
+            StatusCode::UNAUTHORIZED,
+        ),
+        (&long, Some(&a), StatusCode::PAYLOAD_TOO_LARGE),
+        (
+            r#"{"text":"x","voice":"nope"}"#,
+            Some(&a),
+            StatusCode::UNPROCESSABLE_ENTITY,
+        ),
+        (
+            r#"{"text":"x","voice":"hi-f-broken"}"#,
+            Some(&a),
+            StatusCode::SERVICE_UNAVAILABLE,
+        ),
+        (
+            r#"{"text":"x","voice":"hi-f-one","language":"fr"}"#,
+            Some(&a),
+            StatusCode::UNPROCESSABLE_ENTITY,
+        ),
+    ];
+    for (body, auth, expected) in cases {
+        let res = rig.post_as(auth, body, false).await;
+        assert_eq!(res.status(), expected, "{body:.40}");
+        let bytes = res.into_body().collect().await.unwrap().to_bytes();
+        let value = serde_json::from_slice(&bytes).unwrap();
+        check(&spec, path, &Method::POST, expected, &value);
+    }
+    for (code, status) in [
+        (ErrorCode::InsufficientCredits, StatusCode::PAYMENT_REQUIRED),
+        (ErrorCode::KeyRestricted, StatusCode::FORBIDDEN),
+        (ErrorCode::AtCapacity, StatusCode::SERVICE_UNAVAILABLE),
+    ] {
+        *rig.recorder.deny.lock().unwrap() =
+            Some(ApiError::new(code, "Refused.").with_retry_after(2));
+        let res = rig
+            .post_as(Some(&a), r#"{"text":"x","voice":"hi-f-one"}"#, false)
+            .await;
+        assert_eq!(res.status(), status);
+        let bytes = res.into_body().collect().await.unwrap().to_bytes();
+        let value = serde_json::from_slice(&bytes).unwrap();
+        check(&spec, path, &Method::POST, status, &value);
+    }
+    *rig.recorder.deny.lock().unwrap() = None;
+    // 429 comes from the limiter: 20 calls per second per key.
+    let b = token("b");
+    let mut limited = None;
+    for _ in 0..21 {
+        let res = rig
+            .post_as(Some(&b), r#"{"text":"x","voice":"hi-f-one"}"#, false)
+            .await;
+        if res.status() == StatusCode::TOO_MANY_REQUESTS {
+            limited = Some(res);
+            break;
+        }
+    }
+    let res = limited.expect("429 within 21 calls");
+    let bytes = res.into_body().collect().await.unwrap().to_bytes();
+    let value = serde_json::from_slice(&bytes).unwrap();
+    check(
+        &spec,
+        path,
+        &Method::POST,
+        StatusCode::TOO_MANY_REQUESTS,
+        &value,
+    );
+}
