@@ -32,11 +32,9 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
 # written by scripts/fetch-models.sh, which verifies every checksum in config/models.sha256 and
 # fixes mtimes). Keeping it a named context keeps weights out of the main context, so model
 # changes never invalidate the Rust build cache, and Rust changes never touch this layer.
-# Without the flag the build stops here with a message naming it.
-FROM scratch AS modelsctx
-COPY "ERROR-pass---build-context-modelsctx=./models-after-running-scripts-fetch-models.sh" /
+# The slim target never reads it; building `full` without the flag fails with "modelsctx: not found".
 FROM scratch AS models
-COPY --from=modelsctx / /models/
+COPY --link --from=modelsctx / /models/
 
 FROM gcr.io/distroless/cc-debian12:nonroot@sha256:9dac0a79194e45a7da0158a9c6da57b217585af0786db3845d1f0ec1a0dd182f AS slim
 ARG VERSION=0.0.0
@@ -65,5 +63,5 @@ CMD ["serve"]
 # Models are the last layer. Layer digests depend on content only, so the code layers below
 # can change without touching this one.
 FROM slim AS full
-COPY --from=models / /
+COPY --link --from=models / /
 ENV YUYIN_MODEL_DIR=/models
