@@ -206,6 +206,12 @@ jobs:
     runs-on: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@v7
+      - name: Browser audio fixtures (yuyin-audio tone, S3-T04 and S3-T05)
+        # Generated from the real encoders on the runner, then copied into the Playwright
+        # container with the rest of the tree. Not part of the 6 minute Playwright budget.
+        run: |
+          rustup show active-toolchain || rustup toolchain install
+          cargo run -q -p yuyin-audio --example browser_fixtures -- apps/console/tests/e2e/.audio-fixtures
       - name: Playwright (visual snapshots and browser flows)
         # The Playwright image pinned to the installed @playwright/test version runs against
         # the production build and a throwaway Postgres. The 6 minute budget (S2-T09)

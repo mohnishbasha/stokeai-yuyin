@@ -90,3 +90,6 @@ apps/docs/public/search-index.json
 apps/console/.auth/
 apps/console/test-results/
 apps/console/playwright-report/
+
+# Browser audio decode fixtures, generated from yuyin-audio (S3-T04, S3-T05)
+apps/console/tests/e2e/.audio-fixtures/
