@@ -673,9 +673,9 @@ Priority convention: p0 means the task is directly required by the sprint gate; 
 - **Spec references:** PRD FR-014; ARCHITECTURE "Audio encoding"
 - **Description:** PCM is s16le. WAV over a stream uses a header with the data length set to the maximum value, and documents that behaviour.
 - **Acceptance criteria:**
-  - [ ] Output decodes in ffmpeg
+  - [x] Output decodes in ffmpeg
   - [ ] Output decodes in the browser Web Audio API
-  - [ ] Streamed WAV header behaviour is documented
+  - [x] Streamed WAV header behaviour is documented
 - **Test scenarios to add:** integration_audio_wav_ffmpegdecode_succeeds, e2e_audio_pcm_webaudio_decodesandplays, unit_audio_wav_streamheader_maxdatalength
 
 ### S3-T06: Pace control
