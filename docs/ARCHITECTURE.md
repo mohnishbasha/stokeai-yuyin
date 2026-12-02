@@ -1371,7 +1371,7 @@ yuyin-tts/                           (repository root: stokeai-yuyin, see ADR-01
 │   ├── yuyin-meter/   src/{lib.rs,count.rs,price.rs,reserve.rs,batcher.rs,lua/}
 │   ├── yuyin-licence/ src/{lib.rs,verify.rs,report.rs}
 │   ├── yuyin-gateway/ src/{lib.rs,main.rs,config.rs,auth.rs,pipeline.rs,admission.rs,drain.rs,rest.rs,ratelimit.rs,ws.rs,voices.rs,usage.rs,metrics.rs,errors.rs}
-│   │                  tests/{integration/,regression/,smoke/}
+│   │                  tests/{integration/,regression/,smoke/}  examples/listening_sheet.rs
 │   └── yuyin-count-wasm/
 ├── migrations/
 ├── apps/
@@ -1386,7 +1386,7 @@ yuyin-tts/                           (repository root: stokeai-yuyin, see ADR-01
 │   ├── helm/yuyin/
 │   ├── systemd/yuyin-gateway.service
 │   └── terraform/{modules/,envs/stage/,envs/prod/}   (empty placeholders; Terraform is Next phase)
-├── scripts/{setup.sh,dev.sh,check-versions.sh,bump-version.sh,extract-changelog.sh,validate-fixtures.sh,golden-add.sh,listening-sheet.sh,fetch-models.sh,audit.sh,licence-check.sh,coverage.sh,coverage-check.py,install-hooks.sh}
+├── scripts/{setup.sh,dev.sh,check-versions.sh,bump-version.sh,extract-changelog.sh,validate-fixtures.sh,golden-add.sh,listening-sheet.sh,listening/utterances.tsv,fetch-models.sh,audit.sh,licence-check.sh,coverage.sh,coverage-check.py,install-hooks.sh}
 ├── tests/{scaffold/,smoke/,ci/}
 └── docs/
     ├── PRD.md  ARCHITECTURE.md  DESIGN.md  SPRINT_PLAN.md  TEST_PLAN.md

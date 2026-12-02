@@ -813,7 +813,8 @@ Priority convention: p0 means the task is directly required by the sprint gate; 
 - **Acceptance criteria:**
   - [ ] Sheet generated for every public voice
   - [ ] A `status: needs-owner` issue requests scoring
-  - [ ] 40 utterances per voice rendered with a CSV score sheet
+  - [x] 40 utterances per voice rendered with a CSV score sheet
+  - Status: the generator renders 40 utterances per voice with a CSV sheet, proven on the `fake-` dev voices with `--dev` (TEST_PLAN LS-01, LS-02, LS-05, LS-06). The catalogue lists no public voice and no real engine exists, because owner decision #184 is open, so without `--dev` it exits non-zero and writes nothing. "Sheet generated for every public voice" and the `status: needs-owner` scoring request stay unticked until real voices exist; the request is an owner-facing issue that this task does not create.
 - **Test scenarios to add:** integration_scripts_listeningsheet_everypublicvoice_generated, unit_scripts_listeningsheet_csv_hasutteranceperrow
 
 ### S3-T16: Gateway image with models and `healthcheck` subcommand
