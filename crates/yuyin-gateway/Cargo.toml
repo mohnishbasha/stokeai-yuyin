@@ -29,9 +29,11 @@ yuyin-engine = { version = "0.1.0", path = "../yuyin-engine" }
 yuyin-text = { version = "0.1.0", path = "../yuyin-text" }
 
 [dev-dependencies]
+futures-util = { version = "0.3.34", default-features = false, features = ["sink", "std"] }
 http-body-util.workspace = true
 serde_yaml_ng = "0.10.0"
 tower.workspace = true
+tokio-tungstenite = { version = "0.29.0", default-features = false, features = ["handshake"] }
 
 # Integration tests live under tests/integration/, one target per file.
 [[test]]
