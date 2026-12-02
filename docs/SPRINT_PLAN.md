@@ -727,9 +727,9 @@ Priority convention: p0 means the task is directly required by the sprint gate; 
 - **Spec references:** PRD FR-019, NFR-004; ARCHITECTURE "Admission control"
 - **Description:** Admission as specified. `capacity_streams` is loaded from `config/capacity.toml` keyed by instance class, overridable by env.
 - **Acceptance criteria:**
-  - [ ] At capacity, the next request gets 503 with `Retry-After` and zero audio bytes
-  - [ ] Active streams finish with byte-identical output to an unloaded run on `FakeEngine`
-  - [ ] `capacity_streams` is read from `config/capacity.toml` and overridable by env
+  - [x] At capacity, the next request gets 503 with `Retry-After` and zero audio bytes
+  - [x] Active streams finish with byte-identical output to an unloaded run on `FakeEngine`
+  - [x] `capacity_streams` is read from `config/capacity.toml` and overridable by env
 - **Test scenarios to add:** integration_gateway_admission_atcapacity_503withretryafterzerobytes, integration_gateway_admission_atcapacity_activestreamsbyteidentical, unit_gateway_admission_envoverride_replacesconfigvalue
 
 ### S3-T10: Graceful draining

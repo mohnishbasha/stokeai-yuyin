@@ -695,22 +695,26 @@ Corpus growth plan (NFR-011): each Sprint 1 class task adds its rows (S1-T03 to 
 
 | ID | Test name | Type | Given / When / Then | Spec ref | Sprint | Status |
 |---|---|---|---|---|---|---|
-| AD-01 | it_admission_under_capacity_admits | Integration | Given capacity N and fewer than N active, when a request arrives, then it is admitted | FR-019, NFR-003 | S3 | ⚠️ Deferred |
-| AD-02 | it_admission_at_capacity_returns_503_at_capacity | Integration | Given capacity 1 and one active stream, when a second request arrives, then 503 `at_capacity` | FR-019 | S3 | ⚠️ Deferred |
-| AD-03 | it_admission_503_has_retry_after_clamped_1_to_10 | Integration | Given rejection, when headers are read, then `Retry-After` is the median remaining duration of active streams clamped to 1..10 s | FR-019, ARCH admission | S3 | ⚠️ Deferred |
-| AD-04 | unit_gateway_retry_after_clamp_bounds | Unit | Given remaining durations of 0.1 s and 90 s, when computed, then results are 1 and 10 | ARCH admission | S3 | ⚠️ Deferred |
-| AD-05 | it_admission_first_stream_completes_when_second_rejected | Integration | Given capacity 1, when a second request is rejected, then the first stream completes with all audio | FR-019, NFR-004 | S3 | ⚠️ Deferred |
-| AD-06 | it_admission_acquire_is_non_blocking | Integration | Given a full node, when a request arrives, then rejection is immediate (no queueing delay above a small bound) | ARCH admission | S3 | ⚠️ Deferred |
+| AD-01 | it_admission_under_capacity_admits | Integration | Given capacity N and fewer than N active, when a request arrives, then it is admitted | FR-019, NFR-003 | S3 | ✅ Automated |
+| AD-02 | it_admission_at_capacity_returns_503_at_capacity | Integration | Given capacity 1 and one active stream, when a second request arrives, then 503 `at_capacity` | FR-019 | S3 | ✅ Automated |
+| AD-03 | it_admission_503_has_retry_after_clamped_1_to_10 | Integration | Given rejection, when headers are read, then `Retry-After` is the median remaining duration of active streams clamped to 1..10 s | FR-019, ARCH admission | S3 | ✅ Automated |
+| AD-04 | unit_gateway_retry_after_clamp_bounds | Unit | Given remaining durations of 0.1 s and 90 s, when computed, then results are 1 and 10 | ARCH admission | S3 | ✅ Automated |
+| AD-05 | it_admission_first_stream_completes_when_second_rejected | Integration | Given capacity 1, when a second request is rejected, then the first stream completes with all audio | FR-019, NFR-004 | S3 | ✅ Automated |
+| AD-06 | it_admission_acquire_is_non_blocking | Integration | Given a full node, when a request arrives, then rejection is immediate (no queueing delay above a small bound) | ARCH admission | S3 | ✅ Automated |
 | AD-07 | it_admission_never_weaken_rejected_request_gets_zero_audio_bytes | Integration | NEVER-WEAKEN. Given any rejection (401, 402, 403, 413, 422, 429, 503), when the response is read, then the body contains no audio bytes and no 200 status was sent | ARCH admission | S3 | ⚠️ Deferred |
 | AD-08 | it_admission_never_weaken_ws_rejected_connection_gets_zero_binary_frames | Integration | NEVER-WEAKEN. Given a rejected WebSocket session, when frames are counted, then zero binary frames were sent | ARCH admission, FR-002 | S3 | ⚠️ Deferred |
 | AD-09 | it_admission_order_auth_then_credit_then_admission_then_status_line | Integration | Given instrumented ordering, when a request is processed, then the order is auth, credit reservation, admission, status line | ARCH admission | S3 | ⚠️ Deferred |
 | AD-10 | it_admission_rejection_after_reserve_releases_reservation | Integration | Given a 503 after credit reservation, when rejected, then the reservation is fully released and nothing is billed | FR-018, FR-019 | S3 | ⚠️ Deferred |
 | AD-11 | it_admission_permit_released_on_stream_end_error_disconnect | Integration | Given each end condition, when streams finish, then the permit is released and `yuyin_active_streams` returns to zero | NFR-003 | S3 | ⚠️ Deferred |
-| AD-12 | it_admission_capacity_loaded_from_config_by_instance_class | Integration | Given `config/capacity.toml`, when started with an instance class, then capacity is the keyed value | NFR-003, SPRINT_PLAN S3-T09 | S3 | ⚠️ Deferred |
+| AD-12 | it_admission_capacity_loaded_from_config_by_instance_class | Integration | Given `config/capacity.toml`, when started with an instance class, then capacity is the keyed value | NFR-003, SPRINT_PLAN S3-T09 | S3 | ✅ Automated |
 | AD-13 | it_admission_env_override_cannot_exceed_measured_value | Integration | Given an env override above the measured capacity, when started, then startup refuses or clamps and logs why | NFR-003 | S3 | ⚠️ Deferred |
 | AD-14 | it_admission_rejected_metric_incremented_by_reason | Integration | Given a rejection, when metrics are scraped, then `yuyin_rejected_total{reason="at_capacity"}` increases | ARCH observability | S3 | ⚠️ Deferred |
 | AD-15 | it_admission_overload_never_cuts_active_streams | Integration | NEVER-WEAKEN. Given load far above capacity, when new requests are rejected, then no admitted stream is terminated | NFR-004 | S3 | ⚠️ Deferred |
 | AD-16 | it_admission_utilisation_metric_ratio_for_hpa | Integration | Given streams, when metrics are scraped, then `yuyin_active_streams / yuyin_capacity_streams` is computable and correct | NFR-004, ARCH scaling | S3 | ⚠️ Deferred |
+| AD-17 | unit_gateway_admission_envoverride_replacesconfigvalue | Unit | Given a measured capacity and `YUYIN_CAPACITY_STREAMS` below it, when resolved, then the override is used; above it, the measured value is used (`OverrideClamped`) | NFR-003, SPRINT_PLAN S3-T09 | S3 | ✅ Automated |
+| AD-18 | unit_gateway_admission_capacity_unmeasuredoutsidedevisanerror | Unit | Given no measured entry for the class and no override outside dev, when resolved, then startup fails with `NotMeasured`; in dev the default is 8; no capacity number is invented | NFR-003, ARCH section 18 | S3 | ✅ Automated |
+| AD-19 | unit_gateway_admission_permit_releasedexactlyonceoneverypath | Unit | Given a permit, when settled, dropped unsettled, its task aborted, or its task panicked, then the slot is released once and the next admit succeeds exactly once | NFR-003 | S3 | ✅ Automated |
+| AD-20 | unit_gateway_retry_after_medianroundedupinseconds | Unit | Given remaining durations, when computed, then the median is rounded up to whole seconds | ARCH admission | S3 | ✅ Automated |
 
 ### 6.12 Draining
 

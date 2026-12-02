@@ -438,6 +438,7 @@ impl Conn {
         );
         Ok(Live {
             guard: Guard::new(permit),
+            state: state.clone(),
             request_id,
             input: Some(input),
             stream: stream.encoded(encoder),
@@ -625,7 +626,8 @@ impl Conn {
                     "websocket stream aborted"
                 );
                 live.guard.end(Termination::Aborted);
-                return Err(self.fail(&stream_error(&error), CLOSE_INTERNAL).await);
+                let error = stream_error(&live.state, &error);
+                return Err(self.fail(&error, CLOSE_INTERNAL).await);
             }
             None => {
                 live.guard.end(Termination::Aborted);
@@ -718,6 +720,8 @@ impl Drop for Guard {
 /// State of an admitted stream.
 struct Live {
     guard: Guard,
+    /// Maps a full worker queue to the admission controller's `Retry-After`.
+    state: AppState,
     request_id: String,
     /// `None` once the client sent `end` or crossed the limit.
     input: Option<StreamInput>,
@@ -768,7 +772,7 @@ impl Live {
         let input = self.input.as_mut().ok_or_else(engine_unavailable)?;
         let added = input
             .push_segments(segments)
-            .map_err(|e| pipeline_error(&e))?;
+            .map_err(|e| pipeline_error(&self.state, &e))?;
         self.pushed += added;
         if added > 0 {
             self.segment_clock.get_or_insert_with(Instant::now);
