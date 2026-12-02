@@ -599,3 +599,17 @@ async fn integration_gateway_pipeline_encoderfailure_cancelssynthesis() {
     .await
     .unwrap();
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn integration_gateway_pipeline_encoded_oggopus_streamsogg() {
+    let pool = WorkerPool::start(Probe::new(FakeConfig::default()), PoolConfig::new(2)).unwrap();
+    let pipeline = Pipeline::new(pool.handle().clone(), PipelineConfig::default());
+    let stream = pipeline
+        .speak("Hello there. नमस्ते दुनिया।", &opts(), voice(), 1.0)
+        .unwrap();
+    let encoder = yuyin_audio::opus::OggOpusEncoder::new().unwrap();
+    let (bytes, last) = drain_encoded(stream.encoded(Box::new(encoder))).await;
+    assert!(matches!(last, Some(EncodedEvent::End(_))));
+    assert_eq!(&bytes[..4], b"OggS");
+    assert!(bytes.windows(8).any(|w| w == b"OpusHead"));
+}
