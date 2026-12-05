@@ -35,7 +35,7 @@ futures-util = { version = "0.3.34", default-features = false, features = ["sink
 http-body-util.workspace = true
 serde-saphyr = { version = "2.2.0", default-features = false, features = ["deserialize"] }
 tower.workspace = true
-tokio-tungstenite = { version = "0.29.0", default-features = false, features = ["handshake"] }
+tokio-tungstenite = { version = "0.30.0", default-features = false, features = ["handshake"] }
 
 # Integration tests live under tests/integration/, one target per file.
 [[test]]
